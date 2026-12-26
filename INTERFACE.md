@@ -74,7 +74,7 @@ The tool measures the inactivity itself. Activity is any button press or fader m
 - After `dim_min` the lights are very dim. Lights that can't be dimmed stay as they are.
 - After `off_min` they are off. The first button press then only wakes the desk up and triggers nothing, not even holding stop.
 - `fault`, `warn` and `ending` keep blinking brightly.
-- Without a connection or with a rejected key, only one button blinks after 5 minutes.
+- Without a connection or with a rejected key, a slow ring spreads from the middle. After 5 minutes only the middle lights up now and then.
 
 ## Errors
 
@@ -82,10 +82,10 @@ Response: `{"error": "plain text"}`
 
 | Status | Meaning | Desk |
 |---|---|---|
-| 401 | wrong key or desk blocked | purple, 1 minute pause |
+| 401 | wrong key or desk blocked | slow purple ring, 1 minute pause |
 | 409 | `rev` is outdated or MIDI learn is running, nothing was switched | button blinks red briefly, layout is reloaded |
 | 400, 404 | command not possible | button blinks red briefly |
-| 503 | module or API control is off | red, keeps trying |
+| 503 | module or API control is off | slow blue ring, keeps trying |
 
 ## pult.json
 

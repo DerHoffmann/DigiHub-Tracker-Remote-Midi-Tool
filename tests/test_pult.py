@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from midi_pulte import PULTE, profil_fuer  # noqa: E402
-from pult import einrichten, kern, konfig, update, usb  # noqa: E402
+from pult import einrichten, kern, konfig, update, usb, warten  # noqa: E402
 from pult.midi import Midi  # noqa: E402
 
 FARBEN = {"green", "red", "orange", "yellow", "blue", "cyan", "purple", "pink", "white"}
@@ -135,7 +135,7 @@ class Programm(unittest.TestCase):
 
     def test_ohne_verbindung_wird_nichts_nachgeholt(self):
         self.t.status = 503
-        self.assertTrue(bis(lambda: self.m.led.get(40) == ("red", "blinkt")))
+        self.assertTrue(bis(lambda: self.m.led.get(27) == ("cyan", "hell")))
         self.m.neu += [(0, True), (0, False)]
         time.sleep(0.2)
         self.t.status = 200
@@ -145,7 +145,7 @@ class Programm(unittest.TestCase):
 
     def test_abgelehnt_lila_mit_pause(self):
         self.t.status = 401
-        self.assertTrue(bis(lambda: self.m.led.get(0) == ("purple", "blinkt")))
+        self.assertTrue(bis(lambda: self.m.led.get(27) == ("pink", "hell")))
         n, self.t.status = self.t.anfragen, 200
         time.sleep(2.5)
         self.assertEqual(self.t.anfragen, n)
@@ -277,11 +277,19 @@ class Programm(unittest.TestCase):
         self.t.mehr = {"dim_min": "x", "off_min": True}           # unbrauchbare Angaben: kein Dimmen
         self.assertTrue(bis(lambda: self.p.off_min == 0))
 
-    def test_ohne_verbindung_blinkt_spaeter_nur_eine_taste(self):
-        self.t.status = 503
-        self.assertTrue(self.zeigt(4, _0=("red", "blinkt"), _79=("red", "blinkt")))
+    def test_ohne_verbindung_laeuft_ruhig_ein_ring(self):
+        self.t.status, gesehen = 503, []
+        self.assertTrue(self.zeigt(4, _27=("cyan", "hell"), _0=("white", "aus")))
+        lampe = self.m.lampe
+        self.m.lampe = lambda n, farbe, art: (gesehen.append((n, farbe, art)), lampe(n, farbe, art))
+        self.assertTrue(self.zeigt(4, _0=("cyan", "schwach"), _27=("white", "aus")))          # der Ring ist aussen angekommen
+        self.assertTrue(self.zeigt(4, _27=("cyan", "hell")))                                  # und beginnt von vorn
+        self.assertFalse([g for g in gesehen if g[1] == "red" or g[2] == "blinkt" or g[0] >= 64])
         self.ruhe(301)
-        self.assertTrue(self.zeigt(_0=("red", "blinkt"), _1=("white", "aus"), _79=("white", "aus")))
+        self.assertTrue(self.zeigt(6, _27=("cyan", "schwach"), _26=("white", "aus")))
+        gesehen.clear()
+        time.sleep(5)
+        self.assertEqual({g[0] for g in gesehen if g[2] != "aus"}, {27, 28, 35, 36})
         self.t.status = 200
         self.assertTrue(self.zeigt(3, _0=("green", "schwach"), _1=("red", "hell")))
 
@@ -633,6 +641,24 @@ class MidiPulte(unittest.TestCase):
         innen = m[1:-1] if m[0] == 0xF0 else m[1:]
         self.assertTrue(all(0 <= b <= 127 for b in innen), m)
         self.assertTrue(m[-1] == 0xF7 if m[0] == 0xF0 else len(m) == (2 if m[0] & 0xF0 == 0xC0 else 3), m)
+
+    def test_warte_animation_auf_jedem_pult(self):
+        m = Midi.__new__(Midi)
+        for m.profil in PULTE:
+            with self.subTest(m.profil.NAME):
+                felder, bilder = m.felder, []
+                for i in range(200):                                              # 10 Sekunden
+                    b = warten.bild(felder, i / 20, "cyan", "blue", m.dimmbar, m.kann_schwach)
+                    for n, was in b.items():
+                        self.assertNotEqual(m.profil.lampe(n, *was), m.profil.lampe(n, "white", "aus"))          # leuchtet wirklich
+                    bilder.append(b)
+                feld = {n for n in felder if n < 64}
+                self.assertEqual({n for b in bilder for n in b}, feld)            # jede Taste kommt einmal dran
+                self.assertIn({}, bilder)                                         # und zwischendurch ist Pause
+                self.assertLess(max(sum(a == "hell" for _, a in b.values()) for b in bilder), 20)
+                wechsel = sum(a.get(n) != b.get(n) for a, b in zip(bilder, bilder[1:]) for n in feld)
+                self.assertLess(wechsel / 10, 80)                                 # wenige MIDI-Nachrichten je Sekunde
+        self.assertEqual(warten.bild([], 1, "cyan", "blue"), {})
 
     def test_farben_fuer_den_lampentest(self):
         m, farben = Midi.__new__(Midi), {}

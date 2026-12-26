@@ -16,6 +16,8 @@ def paar(port):
 
 
 class Midi:
+    _schwach = None, set()                          # Profil und seine Felder mit schwachem Licht
+
     def __init__(self):
         import rtmidi
         self._rt = rtmidi
@@ -71,6 +73,14 @@ class Midi:
     def dimmbar(self):
         """Felder, deren Lampe die Art "gedimmt" kennt"""
         return getattr(self.profil, "DIMMBAR", ())
+
+    @property
+    def kann_schwach(self):
+        """Felder, deren Lampe schwach leuchten kann. Bei den anderen ist "schwach" dasselbe wie aus."""
+        if self._schwach[0] is not self.profil:
+            p = self.profil
+            self._schwach = p, {n for n in self.felder if p.lampe(n, "blue", "schwach") != p.lampe(n, "blue", "aus")}
+        return self._schwach[1]
 
     def ereignisse(self):
         """Alles seit dem letzten Aufruf: [{"midi": [...]}], bei Tasten mit "key" und "down", bei Fadern mit "fader" und "value"."""

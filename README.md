@@ -59,14 +59,16 @@ On Linux the key is stored unencrypted in a file that only the service can read.
 | dim | available |
 | bright | active |
 | zone blinks | being held |
-| everything blinks red | no connection, button presses are discarded |
-| everything blinks purple | key rejected or desk blocked, retries every minute |
+| slow blue ring spreading from the middle | no connection, waiting for the tracker, button presses are discarded |
+| the same ring in purple | key rejected or desk blocked, retries every minute |
 | one button blinks red briefly | command was not carried out |
 | off | not assigned, or the scene/zone no longer exists |
 
 **Light test:** when a desk is plugged in or the program starts, all buttons light up briefly in red, green, blue and white, so you can see that every light works. Desks with fewer colours only show the ones they have. Pressing a button ends the test early, and the button works as usual.
 
-**Saving the lights:** the tracker sets after how many minutes without activity the lights are dimmed or switched off. Any press or change brings them back. If the desk is completely dark, **the first press only wakes it up**, so press again to trigger something. This also applies to stop. Fault and warning buttons keep blinking. Without a connection, only one button blinks after 5 minutes.
+**Saving the lights:** the tracker sets after how many minutes without activity the lights are dimmed or switched off. Any press or change brings them back. If the desk is completely dark, **the first press only wakes it up**, so press again to trigger something. This also applies to stop. Fault and warning buttons keep blinking. Without a connection, only the middle lights up now and then after 5 minutes.
+
+**Waiting ring:** on desks with fewer colours it uses the nearest colour they have, so blue and purple can look the same. The window or the log shows the reason.
 
 **Faders:** in the tracker you can assign faders to a vMix volume, for example the master or a bus. Nothing is assigned by default. A fader has no motor, so it only takes over once it reaches the current volume. This works with the Akai APC mini mk2.
 

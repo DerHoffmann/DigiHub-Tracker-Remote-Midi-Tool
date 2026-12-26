@@ -11,7 +11,7 @@ import queue
 import threading
 import time
 
-from pult import PULT_VERSION, konfig
+from pult import PULT_VERSION, konfig, warten
 
 ABFRAGE_S = 1.0            # Abstand der Statusabfragen
 HALTEN_S = 1.0             # so lange muss Stopp gehalten werden
@@ -23,12 +23,13 @@ HINWEIS_S = 0.8            # so lange zeigt eine Taste, dass ein Befehl nicht au
 
 LIVE_S = 0.1               # hoechstens so oft gehen Live-Werte und Fader an den Tracker
 LIVE_MAX = 50              # Ereignisse je Anfrage
-FEHLER_RUHE_S = 300.0      # danach blinkt ohne Verbindung nur noch eine Taste
+FEHLER_RUHE_S = 300.0      # danach leuchtet ohne Verbindung nur noch die Mitte ab und zu auf
 
 FELDER = 80                # 0-63 Feld, 64-71 rechte Randspalte, 72-79 untere Randreihe
 MELDER = ("fault", "warn", "ending")          # Tasten, die nur etwas anzeigen
 ARTEN = {".": "aus", "d": "schwach", "b": "hell", "h": "blinkt"}
 START, VERBUNDEN, GETRENNT, ABGELEHNT, LEER = "start", "verbunden", "getrennt", "abgelehnt", "leer"
+WARTEFARBEN = {GETRENNT: ("cyan", "blue"), ABGELEHNT: ("pink", "purple")}          # Ring und Schweif der Warte-Animation
 
 
 class Abgelehnt(Exception):
@@ -91,6 +92,7 @@ class Pult:
         self.lampen = "." * FELDER
         self.dim_min = self.off_min = 0.0
         self.ruhe_seit = time.monotonic()     # letzter Druck oder letzte Aenderung
+        self.warte_seit = time.monotonic()    # Beginn der Warte-Animation
         self.letzte = None                    # Lampen, Raum an und Belegung der letzten Antwort
         self.live = self.learn = False        # der Tracker will Live-Werte; Lernen laeuft: nichts schalten
         self.live_werte, self.live_da = collections.deque(maxlen=500), threading.Event()
@@ -310,6 +312,7 @@ class Pult:
         if zustand != self.zustand:
             logging.info("State: %s %s", zustand, meldung)
             self._aktiv()
+            self.warte_seit = self.ruhe_seit
         self.zustand, self.meldung = zustand, meldung
         self._modus({})
         self._verwerfen()
@@ -419,9 +422,9 @@ class Pult:
         if schritt < len(self.test_farben):                   # gerade angeschlossen: alle Lampen kurz pruefen
             return {n: (self.test_farben[schritt], "hell") for n in felder}
         out, jetzt = {n: ("white", "aus") for n in felder}, time.monotonic()
-        if self.zustand in (GETRENNT, ABGELEHNT):             # nach langer Zeit nur noch eine Taste, das schont die Lampen
-            blinkt = felder[:1] if jetzt - self.ruhe_seit >= FEHLER_RUHE_S else felder
-            return {**out, **{n: ("red" if self.zustand == GETRENNT else "purple", "blinkt") for n in blinkt}}
+        if self.zustand in WARTEFARBEN:                       # nach langer Zeit nur noch die Mitte, das schont die Lampen
+            return {**out, **warten.bild(felder, jetzt - self.warte_seit, *WARTEFARBEN[self.zustand], self.midi.dimmbar,
+                                         getattr(self.midi, "kann_schwach", None), jetzt - self.ruhe_seit >= FEHLER_RUHE_S)}
         if self.zustand != VERBUNDEN:
             return out
         stufe, dimmbar = self.stufe(), self.midi.dimmbar
