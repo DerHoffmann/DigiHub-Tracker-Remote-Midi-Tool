@@ -1,0 +1,86 @@
+# Testet und baut bei jedem Push. Ein Tag wie v1.1.0 legt zusaetzlich einen Release-Entwurf mit allen Paketen an.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Inno Setup bereitstellen
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Bauen
+        shell: cmd
+        run: |
+          python -m venv venv
+          call build.bat /q
+      - name: Tests
+        run: venv\Scripts\python.exe tests\test_pult.py
+      - name: exe ausprobieren
+        shell: pwsh
+        run: |
+          $env:DIGIHUB_PULT_ORDNER = "$env:RUNNER_TEMP\pult"
+          '{"ip": "127.0.0.1", "port": 8100, "schluessel": "test"}' | Set-Content "$env:RUNNER_TEMP\probe.json"
+          Start-Process dist\DigiHub-Pult.exe -ArgumentList "--import", "$env:RUNNER_TEMP\probe.json" -Wait
+          if (-not (Test-Path "$env:DIGIHUB_PULT_ORDNER\einstellungen.json")) { throw "Die exe hat nichts gespeichert" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+  linux:
+    strategy:
+      matrix:
+        include:
+          - {name: linux-pc, runner: ubuntu-24.04, pakete: "dist-linux/*.tar.gz"}
+          - {name: raspberry-pi, runner: ubuntu-24.04-arm, pakete: "dist-linux/*_aarch64.tar.gz"}
+    runs-on: ${{ matrix.runner }}
+    container: debian:12        # aelteres System, damit das Programm auch auf neueren laeuft
+    timeout-minutes: 20
+    steps:
+      - name: Pakete installieren
+        run: apt-get update -q && apt-get install -y -q python3 python3-venv python3-rtmidi binutils
+      - uses: actions/checkout@v7
+      - name: Testen und bauen
+        run: bash build_linux.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.pakete }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: pakete
+          merge-multiple: true
+      - name: Version pruefen
+        run: test "$TAG" = "v$(python3 -c 'import pult; print(pult.PULT_VERSION)')"
+      - name: Entwurf anlegen
+        run: gh release create "$TAG" pakete/* --draft --verify-tag --title "DigiHub Pult $TAG" --generate-notes

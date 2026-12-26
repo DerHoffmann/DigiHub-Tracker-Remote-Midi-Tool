@@ -24,7 +24,11 @@ Schließen legt das Fenster neben die Uhr. Beenden: Rechtsklick auf das Symbol. 
 
 ## Raspberry Pi und Linux
 
-Läuft ohne Fenster als Dienst. Auf dem Raspberry Pi das Paket `..._linux_quelltext.tar.gz` nehmen, auf einem Linux-PC `..._linux_x86_64.tar.gz`.
+Läuft ohne Fenster als Dienst. Pakete:
+
+- Raspberry Pi mit 64-Bit-System: `..._linux_aarch64.tar.gz`
+- Linux-PC: `..._linux_x86_64.tar.gz`
+- alles andere, zum Beispiel ein 32-Bit-System: `..._linux_quelltext.tar.gz`
 
 ```
 tar xzf DigiHub-Pult_1.1.0_linux_quelltext.tar.gz
@@ -62,6 +66,8 @@ Pulte ohne dimmbare Lampen lassen verfügbare Tasten dunkel. Stopp muss 1 Sekund
 | `python tests/test_pult.py` | Tests, ohne MIDI-Gerät und ohne Tracker |
 
 Die Version steht in `pult/__init__.py`.
+
+GitHub baut bei jedem Push von selbst, die Pakete liegen unter **Actions** beim jeweiligen Lauf. Für ein Release die Version erhöhen und einen passenden Tag pushen, zum Beispiel `v1.1.0`. GitHub legt dann einen Entwurf mit allen Paketen an, der erst nach dem Klick auf **Publish release** öffentlich ist.
 
 ## Ordner
 
