@@ -1,0 +1,324 @@
+"""Pult-Programm gegen einen nachgestellten Tracker (echtes HTTP) und ein nachgestelltes MIDI-Geraet.   python tests/test_pult.py"""
+import http.server
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from midi_pulte import PULTE, profil_fuer  # noqa: E402
+from pult import kern, konfig, usb  # noqa: E402
+from pult.midi import Midi  # noqa: E402
+
+FARBEN = {"green", "red", "orange", "yellow", "blue", "cyan", "purple", "pink", "white"}
+
+
+class Tracker(http.server.ThreadingHTTPServer):
+    """Antwortet wie in SCHNITTSTELLE.md beschrieben. status: HTTP-Status fuer alle Anfragen"""
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), Antwort)
+        self.status, self.rev, self.befehle, self.gemeldet, self.anfragen, self.bremse = 200, "a", [], {}, 0, 0
+        self.keys = {"0": {"fn": "start", "color": "green"}, "1": {"fn": "stop", "color": "red"}}
+        self.lampen = "db" + "." * 62
+
+
+class Antwort(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        t, body = self.server, json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        t.anfragen += 1
+        status, d = t.status, {"error": "nein"}
+        if self.headers.get("X-Pult-Key") != "geheim":
+            status = 401
+        if status == 200 and self.path == "/pult/status":
+            t.gemeldet = body
+            d = {"rev": t.rev, "lamps": t.lampen, "name": "P1", "room": "Raum1", "room_ok": True, "running": False}
+        elif status == 200 and self.path == "/pult/belegung":
+            d = {"rev": t.rev, "keys": t.keys}
+        elif status == 200:
+            t.befehle.append((body["key"], body["rev"], body["held"]))
+            time.sleep(t.bremse)
+            d = {"ok": True}
+        roh = json.dumps(d).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(roh)))
+        self.end_headers()
+        self.wfile.write(roh)
+
+
+class FakeMidi:
+    def __init__(self):
+        self.port, self.steckt, self.led, self.neu = "", True, {}, []
+
+    def da(self):
+        return self.steckt
+
+    def oeffnen(self, _wunsch):
+        self.port = "APC mini mk2" if self.steckt else ""
+        return self.steckt
+
+    def tasten(self):
+        out, self.neu = self.neu, []
+        return out
+
+    def lampe(self, n, farbe, art):
+        self.led[n] = (farbe, art)
+
+    def schliessen(self):
+        self.port = ""
+
+
+def bis(fn, zeit=4.0):
+    ende = time.time() + zeit
+    while time.time() < ende:
+        if fn():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+class Programm(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": tempfile.mkdtemp(prefix="dh_pult_")})
+        p.start()
+        self.addCleanup(p.stop)
+        self.t = Tracker()
+        threading.Thread(target=self.t.serve_forever, daemon=True).start()
+        self.addCleanup(self.t.server_close)
+        self.addCleanup(self.t.shutdown)
+        self.m = FakeMidi()
+        self.p = kern.Pult(self.m, {"ip": "127.0.0.1", "port": self.t.server_address[1], "midi": "", "schluessel": "geheim"})
+        self.p.start()
+        self.addCleanup(self.p.stop)
+        self.assertTrue(bis(lambda: self.m.led.get(0) == ("green", "schwach") and self.m.led.get(1) == ("red", "hell")))
+
+    def test_neue_belegung_unter_3_s_und_schaltet_nichts(self):
+        self.m.neu.append((1, True))                              # Stopp wird gerade gehalten
+        self.t.keys, self.t.lampen, self.t.rev = {"1": {"fn": "start", "color": "cyan"}}, ".d" + "." * 62, "b"
+        self.assertTrue(bis(lambda: self.m.led[1] == ("cyan", "schwach") and self.m.led[0][1] == "aus", 3))
+        self.assertTrue(bis(lambda: self.t.gemeldet.get("rev") == "b"))
+        time.sleep(1.3)
+        self.assertEqual(self.t.befehle, [])
+        self.assertEqual(konfig.belegung_laden(), ("b", self.t.keys))
+
+    def test_stopp_eine_sekunde_halten(self):
+        self.m.neu += [(1, True)]
+        time.sleep(0.6)
+        self.m.neu += [(1, False)]
+        time.sleep(0.8)
+        self.assertEqual(self.t.befehle, [])
+        self.m.neu += [(1, True)]
+        a = time.time()
+        self.assertTrue(bis(lambda: self.t.befehle == [(1, "a", True)]))
+        self.assertGreaterEqual(time.time() - a, 0.95)
+
+    def test_ohne_verbindung_wird_nichts_nachgeholt(self):
+        self.t.status = 503
+        self.assertTrue(bis(lambda: self.m.led.get(40) == ("red", "blinkt")))
+        self.m.neu += [(0, True), (0, False)]
+        time.sleep(0.2)
+        self.t.status = 200
+        self.assertTrue(bis(lambda: self.p.zustand == kern.VERBUNDEN))
+        time.sleep(0.5)
+        self.assertEqual(self.t.befehle, [])
+
+    def test_abgelehnt_lila_mit_pause(self):
+        self.t.status = 401
+        self.assertTrue(bis(lambda: self.m.led.get(0) == ("purple", "blinkt")))
+        n, self.t.status = self.t.anfragen, 200
+        time.sleep(2.5)
+        self.assertEqual(self.t.anfragen, n)
+        self.p.einstellen(self.p.cfg)                             # "Verbinden" beendet die Pause
+        self.assertTrue(bis(lambda: self.p.zustand == kern.VERBUNDEN))
+
+    def test_langsamer_befehl_bremst_die_abfrage_nicht(self):
+        self.t.bremse = 2.5
+        self.m.neu.append((0, True))
+        self.assertTrue(bis(lambda: self.t.befehle))
+        self.t.lampen = "b" + "." * 63
+        self.assertTrue(bis(lambda: self.m.led[0] == ("green", "hell"), 2))
+
+    def test_blinken_ohne_hilfe_des_geraets(self):
+        self.m.selbst_blinken = True
+        self.t.lampen = "hb" + "." * 62
+        self.assertTrue(bis(lambda: self.m.led[0] == ("green", "hell")))
+        self.assertTrue(bis(lambda: self.m.led[0] == ("green", "aus"), 1))
+        self.assertTrue(bis(lambda: self.m.led[0] == ("green", "hell"), 1))
+        self.assertEqual(self.m.led[1], ("red", "hell"))
+
+    def test_lampe_wird_nach_dem_druecken_neu_gesetzt(self):
+        self.m.led.pop(1)                                         # Geraet hat seine Lampe selbst umgeschaltet
+        self.m.neu.append((1, False))
+        self.assertTrue(bis(lambda: self.m.led.get(1) == ("red", "hell"), 1))
+
+    def test_neu_laden_und_geraet_freigeben(self):
+        self.m.led.clear()
+        self.p.neu_laden()
+        self.assertTrue(bis(lambda: self.m.led.get(0) == ("green", "schwach") and self.p.rev == "a", 2))
+        self.p.midi_freigeben(True)
+        time.sleep(0.8)
+        self.assertEqual((self.m.port, self.p.geraet_zuletzt), ("", "APC mini mk2"))
+        self.p.midi_freigeben(False)
+        self.assertTrue(bis(lambda: self.m.port))
+        self.assertEqual(self.t.befehle, [])
+
+    def test_aus_und_einstecken(self):
+        self.assertTrue(bis(lambda: self.t.gemeldet.get("apc") is True))
+        self.m.steckt = False
+        self.assertTrue(bis(lambda: self.t.gemeldet.get("apc") is False))
+        self.m.led.clear()
+        self.m.steckt = True
+        self.assertTrue(bis(lambda: self.m.led.get(0) == ("green", "schwach")))
+
+
+class Einstellungen(unittest.TestCase):
+    def test_speichern_und_import(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": d}):
+            konfig.speichern("10.0.0.5", "8100", "", "geheim-123")
+            with open(os.path.join(d, "einstellungen.json"), encoding="utf-8") as f:
+                self.assertEqual("geheim-123" in f.read(), not konfig.WINDOWS)
+            self.assertEqual(konfig.laden(), {"ip": "10.0.0.5", "port": 8100, "midi": "", "schluessel": "geheim-123"})
+            for text, gut in (('{"ip": "10.0.0.5", "port": 8100, "schluessel": "x"}', True), ('{"ip": "10.0.0.5", "port": 8100}', False), ("[]", False), ("{", False)):
+                pfad = os.path.join(d, "pult.json")
+                with open(pfad, "w", encoding="utf-8") as f:
+                    f.write(text)
+                if gut:
+                    self.assertEqual(konfig.import_datei(pfad)["schluessel"], "x")
+                else:
+                    self.assertRaises(ValueError, konfig.import_datei, pfad)
+        for ip, port in (("", 1), ("http://x", 80), ("1.2.3.4", 0), ("1.2.3.4", "x")):
+            self.assertRaises(ValueError, konfig.pruefen, ip, port)
+
+
+class Usb(unittest.TestCase):
+    def test_nur_bekannte_pulte(self):
+        apc = {"name": "APC mini mk2", "id": r"USB\VID_09E8&PID_004F&MI_00\6&7&1&0000", "eltern": r"USB\VID_09E8&PID_004F\5&1&0&2"}
+        uc4 = {"name": "Faderfox UC4", "id": r"USB\VID_1234&PID_0001\A1", "eltern": r"USB\ROOT_HUB30\4&1"}
+        self.assertEqual(usb.kennung([{"name": "Headset", "id": r"USB\VID_1111&PID_2222\X", "eltern": ""}, apc]), apc["eltern"])
+        self.assertEqual(usb.kennung([apc, uc4], "Faderfox UC4"), uc4["id"])
+        self.assertEqual(usb.kennung([{"name": "LPX MIDI", "id": "", "eltern": r"USB\VID_1235&PID_0103\7"}]), r"USB\VID_1235&PID_0103\7")
+        self.assertIsNone(usb.kennung([]))
+        self.assertIsNone(usb.kennung([{**apc, "eltern": r'USB\VID_09E8&PID_004F\5" /x'}]))
+
+    @unittest.skipIf(konfig.WINDOWS, "nur Linux")
+    def test_linux_nur_einmal(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": d}):
+            self.assertTrue(konfig.einzeln())
+            erster = konfig.einzeln.griff
+            self.assertFalse(konfig.einzeln())
+            erster.close()
+            self.assertTrue(konfig.einzeln())
+
+
+class MidiPulte(unittest.TestCase):
+    # Anschluss, Zahl der Tasten, erste und letzte Taste als MIDI-Nachricht
+    GERAETE = {
+        "apc_mini_mk2": ("APC mini mk2", 64, (0, [0x90, 56, 127]), (63, [0x90, 7, 127])),
+        "apc_key25_mk2": ("MIDIIN2 (APC Key 25 mk2)", 40, (0, [0x90, 32, 127]), (39, [0x90, 7, 127])),
+        "apc40_mk2": ("APC40 mkII", 40, (0, [0x90, 32, 127]), (39, [0x90, 7, 127])),
+        "apc40": ("Akai APC40", 40, (0, [0x90, 53, 127]), (39, [0x97, 57, 127])),
+        "launchpad_x": ("MIDIIN2 (LPX MIDI)", 64, (0, [0x90, 81, 90]), (63, [0x90, 18, 90])),
+        "launch_control": ("Launch Control", 8, (0, [0x98, 9, 127]), (7, [0x98, 28, 127])),
+        "launch_control_xl": ("Launch Control XL", 16, (0, [0x98, 41, 127]), (15, [0x98, 92, 127])),
+        "launch_control_xl3": ("MIDIIN2 (LCXL3 1 MIDI)", 16, (0, [0xB0, 37, 127]), (15, [0xB0, 52, 127])),
+        "nanokontrol2": ("nanoKONTROL2", 29, (0, [0xB0, 32, 127]), (28, [0xB0, 45, 127])),
+        "x_touch_mini": ("X-TOUCH MINI", 16, (0, [0x9A, 8, 127]), (15, [0x9A, 23, 127])),
+        "x_touch_compact": ("X-TOUCH COMPACT", 38, (0, [0x90, 16, 127]), (37, [0x90, 54, 127])),
+        "traktor_x1": ("Traktor Kontrol X1 - 1 Input", 20, (0, [0xB0, 20, 127]), (35, [0xB0, 43, 127])),
+        "midi_fighter_twister": ("Midi Fighter Twister", 16, (0, [0xB1, 0, 127]), (27, [0xB1, 15, 127])),
+        "faderfox_uc4": ("Faderfox UC4", 8, (0, [0x90, 64, 127]), (7, [0x90, 71, 127])),
+        "faderfox_ec4": ("Faderfox EC4", 16, (0, [0x90, 0, 127]), (27, [0x90, 15, 127])),
+    }
+
+    def test_jedes_pult(self):
+        self.assertEqual({p.__name__.split(".")[-1] for p in PULTE}, set(self.GERAETE))
+        for p in PULTE:
+            port, zahl, *proben = self.GERAETE[p.__name__.split(".")[-1]]
+            with self.subTest(p.NAME):
+                self.assertEqual([q.NAME for q in PULTE if q.passt(port)], [p.NAME])           # genau ein Profil je Geraet
+                nummern = sorted(p.TASTEN.values())
+                self.assertEqual((len(nummern), len(set(nummern))), (zahl, zahl))
+                self.assertTrue(0 <= nummern[0] and nummern[-1] < 64)
+                for n, m in proben:
+                    self.assertEqual(p.taste(m), (n, True))
+                    self.assertEqual(p.taste([m[0], m[1], 0]), (n, False))
+                    if m[0] < 0xA0:
+                        self.assertEqual(p.taste([m[0] - 0x10, m[1], 64]), (n, False))
+                for fremd in ([0xF8], [0xE0, 1, 1], [0xB5, 99, 1]):
+                    self.assertIsNone(p.taste(fremd))
+                for n in range(64):
+                    for farbe in FARBEN | {"unbekannt"}:
+                        bild = {art: p.lampe(n, farbe, art) for art in ("aus", "schwach", "hell", "blinkt")}
+                        if n not in nummern:
+                            self.assertEqual(list(bild.values()), [[]] * 4)
+                            continue
+                        self.assertNotEqual(bild["hell"], bild["aus"])
+                        self.assertNotEqual(bild["hell"], bild["schwach"])
+                        if not getattr(p, "SELBST_BLINKEN", False):
+                            self.assertNotIn(bild["blinkt"], (bild["aus"], bild["schwach"], bild["hell"]))
+                        for m in sum(bild.values(), []):
+                            self.gueltig(m)
+                for m in (*getattr(p, "START", ()), *getattr(p, "ENDE", ())):
+                    self.gueltig(m)
+
+    def gueltig(self, m):
+        self.assertGreaterEqual(m[0], 0x80)
+        innen = m[1:-1] if m[0] == 0xF0 else m[1:]
+        self.assertTrue(all(0 <= b <= 127 for b in innen), m)
+        self.assertTrue(m[-1] == 0xF7 if m[0] == 0xF0 else len(m) == (2 if m[0] & 0xF0 == 0xC0 else 3), m)
+
+    def test_falsche_anschluesse(self):
+        for name in ("MIDIIN2 (APC mini mk2)", "APC mini mk2:APC mini mk2 APC mini mk2 Notes", "APC mini", "APC Key 25 mk2", "LPX MIDI",
+                     "LCXL3 1 MIDI", "Traktor Kontrol X1 MK2", "Faderfox PC4", "Microsoft GS Wavetable Synth"):
+            self.assertIsNone(profil_fuer(name), name)
+        for name in ("APC mini mk2:APC mini mk2 APC mini mk2 Contr", "Launchpad X:Launchpad X LPX MIDI In", "LCXL3 1:LCXL3 1 LCXL3 1 DAW In"):
+            self.assertIsNotNone(profil_fuer(name), name)
+
+    def test_ein_und_ausgang_finden(self):
+        """Anschluesse mit verschiedenen Namen, Start- und Endmeldung"""
+        gesendet, offen = [], []
+
+        class Port:
+            namen = ()
+
+            def get_ports(self):
+                return list(self.namen)
+
+            def open_port(self, i):
+                offen.append(self.namen[i])
+
+            def send_message(self, m):
+                gesendet.append(m)
+
+            def close_port(self):
+                pass
+
+            delete = close_port
+
+        class Ein(Port):
+            namen = ("LPX MIDI 0", "MIDIIN2 (LPX MIDI) 1", "Traktor Kontrol X1 - 1 Input 2")
+
+        class Aus(Port):
+            namen = ("Microsoft GS Wavetable Synth 0", "LPX MIDI 1", "MIDIOUT2 (LPX MIDI) 2", "Traktor Kontrol X1 - 1 Output 3")
+
+        with mock.patch.dict(sys.modules, rtmidi=mock.Mock(MidiIn=Ein, MidiOut=Aus)):
+            m = Midi()
+            self.assertTrue(m.oeffnen(""))
+            self.assertEqual(offen, ["MIDIOUT2 (LPX MIDI) 2", "MIDIIN2 (LPX MIDI) 1"])
+            self.assertEqual((gesendet[-1][-2], m.selbst_blinken), (1, False))
+            self.assertTrue(m.oeffnen("Traktor Kontrol X1 - 1 Input"))
+            self.assertEqual((gesendet[-1][-2], m.selbst_blinken), (0, True))                    # Launchpad wieder normal
+            self.assertEqual(offen[-2:], ["Traktor Kontrol X1 - 1 Output 3", "Traktor Kontrol X1 - 1 Input 2"])
+            self.assertFalse(m.oeffnen("gibt es nicht"))
+
+
+if __name__ == "__main__":
+    unittest.main()

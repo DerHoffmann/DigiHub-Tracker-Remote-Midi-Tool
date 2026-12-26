@@ -1,0 +1,97 @@
+"""MIDI-Anschluesse ueber python-rtmidi: Geraete auflisten, oeffnen, Ausstecken bemerken."""
+
+import re
+
+from midi_pulte import profil_fuer
+
+
+def sauber(port):
+    """Anschlussname ohne die wechselnde Nummer am Ende (Windows: " 1", Linux: " 24:0")."""
+    return re.sub(r"\s+\d+(:\d+)?$", "", port)
+
+
+def paar(port):
+    """Eingang und Ausgang eines Geraets heissen oft verschieden ("MIDIIN2 (x)" und "MIDIOUT2 (x)", "x In" und "x Out")"""
+    return re.sub(r"\b(input|output|in|out)$", "", re.sub(r"^midi(in|out)(\d+)", r"midi\2", port.lower())).strip()
+
+
+class Midi:
+    def __init__(self):
+        import rtmidi
+        self._rt = rtmidi
+        self._in, self._out = rtmidi.MidiIn(), rtmidi.MidiOut()      # nur zum Auflisten
+        self._auf_in = self._auf_out = None
+        self.port, self.profil = "", None
+
+    def geraete(self):
+        """[(Name, unterstuetzt)] aller MIDI-Eingaenge"""
+        return [(n, profil_fuer(n) is not None) for n in dict.fromkeys(sauber(p) for p in self._in.get_ports())]
+
+    def da(self):
+        """Ist das geoeffnete Geraet noch eingesteckt?"""
+        return bool(self.port) and any(sauber(p) == self.port for p in self._in.get_ports())
+
+    def oeffnen(self, wunsch):
+        """Gewuenschtes Geraet oder das erste passende oeffnen. -> True/False; OSError, wenn es belegt ist"""
+        self.schliessen()
+        ein, aus = self._in.get_ports(), self._out.get_ports()
+        name = next((sauber(p) for p in ein if profil_fuer(sauber(p)) and (not wunsch or sauber(p) == wunsch)), None)
+        i = next((k for k, p in enumerate(ein) if sauber(p) == name), None)
+        if name is None:
+            return False
+        profil = profil_fuer(name)
+        o = next((k for k, p in enumerate(aus) if paar(sauber(p)) == paar(name)), None)
+        if o is None:
+            o = next((k for k, p in enumerate(aus) if profil_fuer(sauber(p)) is profil), None)
+        if o is None:
+            return False
+        m_in, m_out = self._rt.MidiIn(), self._rt.MidiOut()
+        try:
+            m_out.open_port(o)
+            m_in.open_port(i)
+            for m in getattr(profil, "START", ()):
+                m_out.send_message(m)
+        except Exception as exc:                    # rtmidi hat eigene Fehlerklassen
+            m_in.delete()
+            m_out.delete()
+            raise OSError(str(exc)) from None
+        self._auf_in, self._auf_out, self.port, self.profil = m_in, m_out, name, profil
+        return True
+
+    def tasten(self):
+        """Seit dem letzten Aufruf gedrueckte und losgelassene Tasten: [(Taste, gedrueckt)]"""
+        out = []
+        while self._auf_in:
+            m = self._auf_in.get_message()
+            if not m:
+                break
+            t = self.profil.taste(m[0])
+            if t:
+                out.append(t)
+        return out
+
+    @property
+    def selbst_blinken(self):
+        """Das Geraet kann nicht blinken: Dann schaltet das Programm die Lampe an und aus."""
+        return getattr(self.profil, "SELBST_BLINKEN", False)
+
+    def lampe(self, taste, farbe, art):
+        if self._auf_out:
+            for m in self.profil.lampe(taste, farbe, art):
+                self._auf_out.send_message(m)
+
+    def schliessen(self):
+        try:
+            for m in getattr(self.profil, "ENDE", ()) if self._auf_out else ():
+                self._auf_out.send_message(m)
+        except Exception:                           # Geraet ist schon weg
+            pass
+        for m in (self._auf_in, self._auf_out):
+            if m:
+                try:
+                    m.close_port()
+                    m.delete()
+                except Exception:                   # Geraet ist schon weg
+                    pass
+        self._auf_in = self._auf_out = None
+        self.port, self.profil = "", None

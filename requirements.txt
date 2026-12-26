@@ -1,0 +1,6 @@
+# Pult-Programm (Python 3.12: fuer neuere Versionen gibt es python-rtmidi nicht fertig)
+python-rtmidi==1.5.8
+# nur fuer das Windows-Fenster
+pywebview>=5.0; sys_platform == "win32"
+pystray>=0.19; sys_platform == "win32"
+pillow>=10.0; sys_platform == "win32"

@@ -1,0 +1,9 @@
+venv/
+build/
+dist-linux/
+dist/
+__pycache__/
+# enthaelt den Schluessel im Klartext
+pult.json
+# Teile des privaten Trackers und Pfade dieses PCs
+tracker-vorlage/

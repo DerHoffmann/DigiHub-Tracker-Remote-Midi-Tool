@@ -1,0 +1,194 @@
+"""Kleines Programmfenster (pywebview) fuer Windows: Adresse, API-Port, Schluessel, MIDI-Pult, Verbinden, Status, Autostart.
+
+Schliessen legt das Fenster in den Infobereich neben der Uhr, das Pult laeuft weiter. Beenden geht nur dort."""
+
+import ctypes
+import locale
+import logging
+import os
+import sys
+import threading
+
+from pult import PULT_VERSION, konfig, usb
+
+RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "DigiHubPult"
+WARTET = threading.Event()
+
+
+def ressource(name):
+    return os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), name)
+
+
+def deutsch():
+    try:
+        return ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x07
+    except AttributeError:
+        return (locale.getlocale()[0] or "de").lower().startswith(("de", "german"))
+
+
+# ---------------------------------------------------------------- Mit Windows starten
+def autostart_befehl():
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}" --minimiert'
+    exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    return f'"{exe}" "{os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "digihub_pult.py")}" --minimiert'
+
+
+def autostart_an():
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            return winreg.QueryValueEx(k, RUN_NAME)[0] == autostart_befehl()
+    except OSError:
+        return False
+
+
+def autostart_setzen(an):
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+        if an:
+            winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, autostart_befehl())
+        else:
+            try:
+                winreg.DeleteValue(k, RUN_NAME)
+            except FileNotFoundError:
+                pass
+
+
+# ---------------------------------------------------------------- Nur einmal starten
+def schon_offen(zeigen=True):
+    """Laeuft das Programm schon? Dann dort das Fenster zeigen und True melden."""
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateEventW.restype = ctypes.c_void_p
+    k32.SetEvent.argtypes = k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k32.CreateEventW(None, False, False, "Local\\DigiHubPultZeigen")
+    if ctypes.get_last_error() == 183:                      # gibt es schon
+        if zeigen:
+            k32.SetEvent(h)
+        k32.CloseHandle(h)
+        return True
+    schon_offen.griff = h                                   # offen halten, solange das Programm laeuft
+    return False
+
+
+def _auf_zweiten_start_warten(zeigen):
+    k32 = ctypes.WinDLL("kernel32")
+    k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    while not WARTET.is_set():
+        if k32.WaitForSingleObject(schon_offen.griff, 1000) == 0:
+            zeigen()
+
+
+# ---------------------------------------------------------------- Fenster
+class Bruecke:
+    """Was die Seite im Fenster aufrufen darf. Der Schluessel geht nie an die Seite zurueck."""
+
+    def __init__(self, pult):
+        self._pult, self._fenster = pult, None
+
+    def start(self):
+        c = self._pult.cfg
+        return {"ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "autostart": autostart_an(),
+                "de": deutsch(), "version": PULT_VERSION}
+
+    def stand(self):
+        p = self._pult
+        try:
+            with p.sperre:
+                geraete = p.midi.geraete()
+        except Exception as exc:
+            logging.warning("MIDI-Liste: %s", exc)
+            geraete = []
+        return {**p.stand(), "geraete": geraete}
+
+    def verbinden(self, ip, port, schluessel, midi):
+        key = str(schluessel or "").strip() or self._pult.cfg["schluessel"]
+        try:
+            ip, port = konfig.pruefen(ip, port)
+            if not key:
+                raise ValueError("schluessel")
+            konfig.speichern(ip, port, str(midi or ""), key)
+        except ValueError as exc:
+            return {"fehler": str(exc)}
+        except OSError as exc:
+            logging.error("Speichern: %s", exc)
+            return {"fehler": "speichern"}
+        self._pult.einstellen({"ip": ip, "port": port, "midi": str(midi or ""), "schluessel": key})
+        return {"ok": True}
+
+    def autostart(self, an):
+        try:
+            autostart_setzen(bool(an))
+        except OSError as exc:
+            logging.error("Autostart: %s", exc)
+            return {"fehler": "autostart", "autostart": autostart_an()}
+        return {"ok": True, "autostart": autostart_an()}
+
+    def neu_laden(self):
+        self._pult.neu_laden()
+        return {"ok": True}
+
+    def usb_reset(self):
+        self._pult.midi_freigeben(True)
+        try:
+            fehler = usb.zuruecksetzen(self._pult.geraet_zuletzt)
+        finally:
+            self._pult.midi_freigeben(False)                          # verbindet sich danach von selbst neu
+        return {"fehler": fehler} if fehler else {"ok": True}
+
+    def datei(self):
+        """pult.json aus dem Tracker oeffnen, uebernehmen und verbinden"""
+        import webview
+        wahl = self._fenster.create_file_dialog(webview.FileDialog.OPEN, file_types=("pult.json (*.json)",))
+        if not wahl:
+            return {"abbruch": True}
+        try:
+            d = konfig.import_datei(wahl[0])
+        except ValueError:
+            return {"fehler": "datei"}
+        r = self.verbinden(d["ip"], d["port"], d["schluessel"], self._pult.cfg["midi"])
+        return {**r, "ip": d["ip"], "port": d["port"]}
+
+
+def zeigen(pult, minimiert=False):
+    """Oeffnet das Fenster und kehrt erst beim Beenden zurueck."""
+    import webview
+    from PIL import Image
+    import pystray
+    de, ende = deutsch(), {"ja": False}
+    b = Bruecke(pult)
+    with open(ressource("fenster.html"), encoding="utf-8") as f:
+        seite = f.read()
+    w = webview.create_window("DigiHub Pult", html=seite, js_api=b, width=460, height=745, min_size=(400, 560), hidden=minimiert, background_color="#0E1218")
+    b._fenster = w
+
+    def oeffnen(*_):
+        w.show()
+        w.restore()
+
+    def zweiter_start():
+        oeffnen()
+        try:
+            w.evaluate_js("laeuftSchon()")
+        except Exception:                                             # Seite ist noch nicht fertig geladen
+            pass
+
+    def beenden(*_):
+        ende["ja"] = True
+        w.destroy()
+
+    def schliessen():
+        if ende["ja"]:
+            return True
+        threading.Thread(target=w.hide, daemon=True).start()          # nicht aus dem Fenster-Ereignis heraus
+        return False
+    w.events.closing += schliessen
+    icon = pystray.Icon("DigiHubPult", Image.open(ressource("pult.ico")), "DigiHub Pult", pystray.Menu(
+        pystray.MenuItem("Öffnen" if de else "Open", oeffnen, default=True), pystray.MenuItem("Beenden" if de else "Quit", beenden)))
+    threading.Thread(target=icon.run, daemon=True).start()
+    threading.Thread(target=_auf_zweiten_start_warten, args=(zweiter_start,), daemon=True).start()
+    try:
+        webview.start()
+    finally:
+        WARTET.set()
+        icon.stop()

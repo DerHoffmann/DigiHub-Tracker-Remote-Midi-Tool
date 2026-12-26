@@ -1,0 +1,21 @@
+[Unit]
+Description=DigiHub Pult (MIDI-Pult fuer den DigiHub Tracker)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+User=digihub-pult
+Group=audio
+WorkingDirectory=/opt/digihub-pult
+Environment=DIGIHUB_PULT_ORDNER=/var/lib/digihub-pult
+Environment=PYTHONUNBUFFERED=1
+StateDirectory=digihub-pult
+StateDirectoryMode=0700
+# laedt die MIDI-Schnittstelle, falls sie beim Start noch fehlt
+ExecStartPre=-+/sbin/modprobe snd-seq
+ExecStart=/opt/digihub-pult/digihub-pult --dienst
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
