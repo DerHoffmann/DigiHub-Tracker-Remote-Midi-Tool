@@ -1,7 +1,7 @@
 """DigiHub-Tracker-Remote-Midi-Tool: verbindet ein MIDI-Pult mit dem DigiHub Tracker.
 
-Windows:       DigiHub-Tracker-Remote-Midi-Tool.exe (Fenster, laeuft neben der Uhr weiter);  --minimiert startet ohne Fenster
-Linux, Raspberry Pi:  digihub-pult --dienst (ohne Fenster, siehe linux/install.sh)
+Windows:       DigiHub-Tracker-Remote-Midi-Tool.exe (Fenster, laeuft neben der Uhr weiter);  --minimized startet ohne Fenster
+Linux, Raspberry Pi:  digihub-pult --service (ohne Fenster, siehe linux/install.sh)
 Einrichten ohne Fenster:  --import pult.json   oder   --ip 192.168.1.10 --port 8100 (Schluessel wird abgefragt)"""
 
 import argparse
@@ -29,35 +29,35 @@ def midi_oeffnen():
     try:
         return Midi()
     except Exception as exc:                                # rtmidi hat eigene Fehlerklassen
-        sys.exit(f"MIDI ist auf diesem Geraet nicht verfuegbar ({exc}).")
+        sys.exit(f"MIDI is not available on this device ({exc}).")
 
 
 def main():
     p = argparse.ArgumentParser(prog="digihub_pult", description="DigiHub-Tracker-Remote-Midi-Tool")
     p.add_argument("--version", action="version", version=PULT_VERSION)
-    p.add_argument("--dienst", action="store_true", help="ohne Fenster laufen (Linux, Raspberry Pi)")
-    p.add_argument("--minimiert", action="store_true", help="Windows: nur neben der Uhr starten")
-    p.add_argument("--import", dest="datei", metavar="PULT.JSON", help="Zugangsdaten aus dem Tracker uebernehmen")
+    p.add_argument("--service", "--dienst", dest="dienst", action="store_true", help="run without a window (Linux, Raspberry Pi)")
+    p.add_argument("--minimized", "--minimiert", dest="minimiert", action="store_true", help="Windows: start next to the clock only")
+    p.add_argument("--import", dest="datei", metavar="PULT.JSON", help="import the access data from the tracker")
     p.add_argument("--ip")
     p.add_argument("--port", type=int, default=8100)
-    p.add_argument("--geraete", action="store_true", help="MIDI-Geraete anzeigen")
+    p.add_argument("--devices", "--geraete", dest="geraete", action="store_true", help="list MIDI devices")
     a = p.parse_args()
     if a.datei or a.ip:
         import getpass
         try:
-            d = konfig.import_datei(a.datei) if a.datei else {"ip": a.ip, "port": a.port, "schluessel": getpass.getpass("Schluessel: ").strip()}
+            d = konfig.import_datei(a.datei) if a.datei else {"ip": a.ip, "port": a.port, "schluessel": getpass.getpass("Key: ").strip()}
             konfig.speichern(d["ip"], d["port"], konfig.laden()["midi"], d["schluessel"])
         except ValueError:
-            sys.exit("Das ist keine gueltige pult.json oder Adresse.")
-        print("Gespeichert." + (" Bitte die pult.json jetzt loeschen, der Schluessel steht lesbar darin." if a.datei else ""))
+            sys.exit("This is not a valid pult.json or address.")
+        print("Saved." + (" Please delete pult.json now, it contains the key in plain text." if a.datei else ""))
         return
     if a.geraete:
         for name, ok in midi_oeffnen().geraete():
-            print(name if ok else f"{name} (nicht unterstuetzt)")
+            print(name if ok else f"{name} (not supported)")
         return
     if a.dienst or not konfig.WINDOWS:
         if not konfig.einzeln():
-            sys.exit("DigiHub-Tracker-Remote-Midi-Tool laeuft schon.")
+            sys.exit("DigiHub-Tracker-Remote-Midi-Tool is already running.")
         protokoll(False)                                    # der Dienst schreibt ins Journal
         pult, halt = Pult(midi_oeffnen()), threading.Event()
         for s in (signal.SIGINT, signal.SIGTERM):

@@ -1,4 +1,4 @@
-# Testet und baut bei jedem Push. Ein Tag wie v1.1.0 legt zusaetzlich einen Release-Entwurf mit allen Paketen an.
+# Tests and builds on every push. A tag like v1.2.1 also creates a release draft with all packages.
 name: Build
 
 on:
@@ -20,44 +20,44 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Inno Setup bereitstellen
+      - name: Provide Inno Setup
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
-      - name: Bauen
+      - name: Build
         shell: cmd
         run: |
           python -m venv venv
           call build.bat /q
       - name: Tests
         run: venv\Scripts\python.exe tests\test_pult.py
-      - name: exe ausprobieren
+      - name: Try the exe
         shell: pwsh
         run: |
           $env:DIGIHUB_PULT_ORDNER = "$env:RUNNER_TEMP\pult"
           '{"ip": "127.0.0.1", "port": 8100, "schluessel": "test"}' | Set-Content "$env:RUNNER_TEMP\probe.json"
           Start-Process dist\DigiHub-Tracker-Remote-Midi-Tool.exe -ArgumentList "--import", "$env:RUNNER_TEMP\probe.json" -Wait
-          if (-not (Test-Path "$env:DIGIHUB_PULT_ORDNER\einstellungen.json")) { throw "Die exe hat nichts gespeichert" }
-      - name: Update von 1.1.0 (hiess noch DigiHub Pult) und Deinstallation ausprobieren
+          if (-not (Test-Path "$env:DIGIHUB_PULT_ORDNER\einstellungen.json")) { throw "The exe saved nothing" }
+      - name: Try the update from 1.1.0 (then called DigiHub Pult) and uninstalling
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          function Setup($datei, $mehr) { Start-Process $datei -ArgumentList (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") + $mehr) -Wait }
-          function Pruefe($was, $ok) { "$was -> $ok"; if (-not $ok) { throw $was } }
+          function Install($file, $more) { Start-Process $file -ArgumentList (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") + $more) -Wait }
+          function Check($what, $ok) { "$what -> $ok"; if (-not $ok) { throw $what } }
           $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"; $app = "$env:LOCALAPPDATA\Programs\DigiHub-Pult"
-          $neu = "$app\DigiHub-Tracker-Remote-Midi-Tool.exe"; $menue = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
-          gh release download v1.1.0 -R $env:GITHUB_REPOSITORY -p "*Setup*" -D alt
-          Setup (Get-Item alt\*.exe).FullName "/TASKS=autostart"
-          Pruefe "1.1.0 installiert" (Test-Path "$app\DigiHub-Pult.exe")
-          Setup (Get-Item dist\*_Setup_*.exe).FullName "/TASKS="
-          Pruefe "neue exe da" (Test-Path $neu)
-          Pruefe "alte exe weg" (-not (Test-Path "$app\DigiHub-Pult.exe"))
-          Pruefe "Startmenue umbenannt" ((Test-Path "$menue\DigiHub-Tracker-Remote-Midi-Tool.lnk") -and -not (Test-Path "$menue\DigiHub Pult.lnk"))
-          Pruefe "Autostart zeigt auf die neue exe" ((Get-ItemProperty $run).DigiHubPult -eq "`"$neu`" --minimiert")
-          Setup "$app\unins000.exe" @()
+          $new = "$app\DigiHub-Tracker-Remote-Midi-Tool.exe"; $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
+          gh release download v1.1.0 -R $env:GITHUB_REPOSITORY -p "*Setup*" -D old
+          Install (Get-Item old\*.exe).FullName "/TASKS=autostart"
+          Check "1.1.0 installed" (Test-Path "$app\DigiHub-Pult.exe")
+          Install (Get-Item dist\*_Setup_*.exe).FullName "/TASKS="
+          Check "new exe present" (Test-Path $new)
+          Check "old exe gone" (-not (Test-Path "$app\DigiHub-Pult.exe"))
+          Check "start menu renamed" ((Test-Path "$menu\DigiHub-Tracker-Remote-Midi-Tool.lnk") -and -not (Test-Path "$menu\DigiHub Pult.lnk"))
+          Check "autostart points to the new exe" ((Get-ItemProperty $run).DigiHubPult -eq "`"$new`" --minimiert")
+          Install "$app\unins000.exe" @()
           Start-Sleep 3
-          Pruefe "deinstalliert" (-not (Test-Path $neu) -and -not (Get-ItemProperty $run).DigiHubPult)
+          Check "uninstalled" (-not (Test-Path $new) -and -not (Get-ItemProperty $run).DigiHubPult)
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -69,21 +69,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: linux-pc, runner: ubuntu-24.04, pakete: "dist-linux/*.tar.gz"}
-          - {name: raspberry-pi, runner: ubuntu-24.04-arm, pakete: "dist-linux/*_aarch64.tar.gz"}
+          - {name: linux-pc, runner: ubuntu-24.04, packages: "dist-linux/*.tar.gz"}
+          - {name: raspberry-pi, runner: ubuntu-24.04-arm, packages: "dist-linux/*_aarch64.tar.gz"}
     runs-on: ${{ matrix.runner }}
-    container: debian:12        # aelteres System, damit das Programm auch auf neueren laeuft
+    container: debian:12        # older system, so the program also runs on newer ones
     timeout-minutes: 20
     steps:
-      - name: Pakete installieren
+      - name: Install packages
         run: apt-get update -q && apt-get install -y -q python3 python3-venv python3-rtmidi binutils libpython3.11
       - uses: actions/checkout@v7
-      - name: Testen und bauen
+      - name: Test and build
         run: bash build_linux.sh
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
-          path: ${{ matrix.pakete }}
+          path: ${{ matrix.packages }}
           if-no-files-found: error
 
   release:
@@ -99,9 +99,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          path: pakete
+          path: packages
           merge-multiple: true
-      - name: Version pruefen
+      - name: Check version
         run: test "$TAG" = "v$(python3 -c 'import pult; print(pult.PULT_VERSION)')"
-      - name: Entwurf anlegen
-        run: gh release create "$TAG" pakete/* --draft --verify-tag --title "DigiHub-Tracker-Remote-Midi-Tool $TAG" --generate-notes
+      - name: Create draft
+        run: gh release create "$TAG" packages/* --draft --verify-tag --title "DigiHub-Tracker-Remote-Midi-Tool $TAG" --generate-notes

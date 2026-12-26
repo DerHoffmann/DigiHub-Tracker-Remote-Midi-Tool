@@ -97,7 +97,7 @@ class Bruecke:
             with p.sperre:
                 geraete = p.midi.geraete()
         except Exception as exc:
-            logging.warning("MIDI-Liste: %s", exc)
+            logging.warning("MIDI list: %s", exc)
             geraete = []
         return {**p.stand(), "geraete": geraete}
 
@@ -111,7 +111,7 @@ class Bruecke:
         except ValueError as exc:
             return {"fehler": str(exc)}
         except OSError as exc:
-            logging.error("Speichern: %s", exc)
+            logging.error("Saving: %s", exc)
             return {"fehler": "speichern"}
         self._pult.einstellen({"ip": ip, "port": port, "midi": str(midi or ""), "schluessel": key})
         return {"ok": True}

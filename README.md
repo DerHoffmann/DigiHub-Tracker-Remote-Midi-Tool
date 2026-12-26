@@ -1,76 +1,78 @@
 # DigiHub-Tracker-Remote-Midi-Tool
 
-Eigenständige Software: verbindet ein MIDI-Pult im Raum mit dem DigiHub Tracker. Was die Tasten machen, wird zentral im Tracker eingestellt. Am besten passt das Akai APC mini mk2, 14 weitere Geräte stehen in [midi_pulte/LIESMICH.md](midi_pulte/LIESMICH.md).
+Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. What the buttons do is set centrally in the tracker. The Akai APC mini mk2 is the best fit, 14 more devices are listed in [midi_pulte/README.md](midi_pulte/README.md).
 
-**Voraussetzung:** Der Tracker braucht den Zugang `/pult/...` aus [SCHNITTSTELLE.md](SCHNITTSTELLE.md). Ohne ihn meldet das Programm „Keine Verbindung“.
+**Requirement:** the tracker needs the `/pult/...` endpoints described in [INTERFACE.md](INTERFACE.md). Without them the program reports "No connection".
 
 ## Windows
 
-`DigiHub-Tracker-Remote-Midi-Tool_Setup_<Version>.exe` ausführen (keine Administratorrechte nötig) oder `DigiHub-Tracker-Remote-Midi-Tool.exe` direkt starten.
+Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rights needed) or start `DigiHub-Tracker-Remote-Midi-Tool.exe` directly. The window is in German on a German Windows and in English everywhere else.
 
-1. Im Tracker ein Pult anlegen und `pult.json` herunterladen.
-2. Im Fenster **pult.json öffnen** wählen. Oder IP-Adresse, API-Port und Schlüssel eintragen und **Verbinden** drücken.
-3. Bei Bedarf das MIDI-Pult auswählen und **Mit Windows starten** einschalten.
-4. `pult.json` löschen, der Schlüssel steht lesbar darin.
+1. Create a desk in the tracker and download `pult.json`.
+2. Choose **Open pult.json** in the window. Or enter IP address, API port and key, then press **Connect**.
+3. If needed, select the MIDI desk and turn on **Start with Windows**.
+4. Delete `pult.json`, it contains the key in plain text.
 
-**Wenn etwas hängt:**
+**If something hangs:**
 
-- **Belegung neu laden** holt die Belegung noch einmal und setzt alle Lampen neu. Nach einer Änderung im Tracker ist das nicht nötig, sie kommt in etwa einer Sekunde von selbst an.
-- **USB zurücksetzen** startet das MIDI-Pult neu, wie aus- und wieder einstecken. Windows fragt dafür nach Administratorrechten.
+- **Reload layout** fetches the layout again and sets all lights again. You don't need it after a change in the tracker, changes arrive on their own within about a second.
+- **Reset USB** restarts the MIDI desk, like unplugging it and plugging it in again. Windows asks for administrator rights.
 
-Das Programm läuft nur einmal. Ein zweiter Start zeigt das vorhandene Fenster und meldet „DigiHub-Tracker-Remote-Midi-Tool läuft schon“.
+The program runs only once. Starting it a second time shows the existing window and says that it is already running.
 
-Schließen legt das Fenster neben die Uhr. Beenden: Rechtsklick auf das Symbol. Einstellungen und Protokoll liegen in `%LOCALAPPDATA%\DigiHubPult` (bis Version 1.1.0 hieß das Programm „DigiHub Pult“), der Schlüssel ist dort verschlüsselt.
+Closing the window keeps the program running next to the clock. To quit, right-click the icon. Settings and log are in `%LOCALAPPDATA%\DigiHubPult` (the program was called "DigiHub Pult" up to version 1.1.0). The key is stored encrypted.
 
-## Raspberry Pi und Linux
+## Raspberry Pi and Linux
 
-Läuft ohne Fenster als Dienst. Pakete:
+Runs as a service without a window. Packages:
 
-- Raspberry Pi mit 64-Bit-System: `..._linux_aarch64.tar.gz`
-- Linux-PC: `..._linux_x86_64.tar.gz`
-- alles andere, zum Beispiel ein 32-Bit-System: `..._linux_quelltext.tar.gz`
+- Raspberry Pi with a 64-bit system: `..._linux_aarch64.tar.gz`
+- Linux PC: `..._linux_x86_64.tar.gz`
+- anything else, for example a 32-bit system: `..._linux_source.tar.gz` (Python files instead of a ready-made program)
 
 ```
-tar xzf DigiHub-Tracker-Remote-Midi-Tool_1.2.0_linux_quelltext.tar.gz
-cd DigiHub-Tracker-Remote-Midi-Tool_1.2.0
+tar xzf DigiHub-Tracker-Remote-Midi-Tool_*_linux_*.tar.gz
+cd DigiHub-Tracker-Remote-Midi-Tool_*/
 sudo sh install.sh pult.json
 ```
 
-- Aktualisieren: neues Paket entpacken, `sudo sh install.sh`
-- Entfernen: `sudo sh install.sh --entfernen`
-- Neu verbinden: `sudo systemctl restart digihub-pult`
-- Protokoll: `journalctl -u digihub-pult -f`
+- Update: unpack the new package, then `sudo sh install.sh`
+- Remove: `sudo sh install.sh --remove`
+- Reconnect: `sudo systemctl restart digihub-pult`
+- Log: `journalctl -u digihub-pult -f`
 
-Der Schlüssel liegt unter Linux unverschlüsselt in einer Datei, die nur der Dienst lesen darf.
+On Linux the key is stored unencrypted in a file that only the service can read.
 
-## Was die Lampen zeigen
+## What the lights mean
 
-| Lampe | Bedeutung |
+| Light | Meaning |
 |---|---|
-| schwach | verfügbar |
-| hell | aktiv |
-| Zone blinkt | wird gehalten |
-| alles blinkt rot | keine Verbindung, Tastendrücke verfallen |
-| alles blinkt lila | Schlüssel abgelehnt oder Pult gesperrt, neuer Versuch jede Minute |
-| eine Taste blinkt kurz rot | Befehl nicht ausgeführt |
-| dunkel | nicht belegt, oder Szene/Zone gibt es nicht mehr |
+| dim | available |
+| bright | active |
+| zone blinks | being held |
+| everything blinks red | no connection, button presses are discarded |
+| everything blinks purple | key rejected or desk blocked, retries every minute |
+| one button blinks red briefly | command was not carried out |
+| off | not assigned, or the scene/zone no longer exists |
 
-Pulte ohne dimmbare Lampen lassen verfügbare Tasten dunkel. Stopp muss 1 Sekunde gehalten werden.
+Desks without dimmable lights leave available buttons off. Stop must be held for 1 second.
 
-## Bauen
+## Building
 
-| Befehl | Ergebnis |
+| Command | Result |
 |---|---|
-| `build.bat` | `dist\DigiHub-Tracker-Remote-Midi-Tool.exe` und `dist\DigiHub-Tracker-Remote-Midi-Tool_Setup_<Version>.exe` (Python 3.12, Inno Setup 6) |
-| `bash build_linux.sh` | zwei Pakete in `dist-linux/` |
-| `python tests/test_pult.py` | Tests, ohne MIDI-Gerät und ohne Tracker |
+| `build.bat` | `dist\DigiHub-Tracker-Remote-Midi-Tool.exe` and `dist\DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (Python 3.12, Inno Setup 6) |
+| `bash build_linux.sh` | two packages in `dist-linux/` |
+| `python tests/test_pult.py` | tests, no MIDI device or tracker needed |
 
-Die Version steht in `pult/__init__.py`.
+The version is set in `pult/__init__.py`.
 
-GitHub baut bei jedem Push von selbst, die Pakete liegen unter **Actions** beim jeweiligen Lauf. Für ein Release die Version erhöhen und einen passenden Tag pushen, zum Beispiel `v1.1.0`. GitHub legt dann einen Entwurf mit allen Paketen an, der erst nach dem Klick auf **Publish release** öffentlich ist.
+GitHub builds on every push, the packages are attached to each run under **Actions**. For a release, raise the version and push a matching tag, for example `v1.2.1`. GitHub then creates a draft with all packages. It only becomes public after you click **Publish release**.
 
-## Ordner
+## Folders
 
-- `midi_pulte/`: alle MIDI-Pulte, eine Datei je Gerät. Neue Geräte: [midi_pulte/LIESMICH.md](midi_pulte/LIESMICH.md)
-- `pult/`: Kern, MIDI, Einstellungen, Windows-Fenster
-- `linux/`: Installer und Dienst
+- `midi_pulte/`: all MIDI desks, one file per device. Adding a device: [midi_pulte/README.md](midi_pulte/README.md)
+- `pult/`: core, MIDI, settings, Windows window
+- `linux/`: installer and service
+
+Names and comments in the code are in German.

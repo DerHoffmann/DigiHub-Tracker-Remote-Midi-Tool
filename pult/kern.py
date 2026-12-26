@@ -166,7 +166,7 @@ class Pult:
             except Fehler as exc:
                 fehler = str(exc)
             if fehler:
-                logging.warning("Taste %d nicht ausgefuehrt: %s", nr, fehler)
+                logging.warning("Button %d not carried out: %s", nr, fehler)
                 with self.sperre:
                     self.hinweis[nr] = time.monotonic() + HINWEIS_S
             self.wecken.set()                                 # Lampen gleich nachziehen
@@ -174,7 +174,7 @@ class Pult:
     # ------------------------------------------------------------ Tracker abfragen
     def _getrennt(self, zustand, meldung):
         if zustand != self.zustand:
-            logging.info("Zustand: %s %s", zustand, meldung)
+            logging.info("State: %s %s", zustand, meldung)
         self.zustand, self.meldung = zustand, meldung
         self.gehalten.clear()
         while True:                                           # wartende Tastendruecke verwerfen
@@ -219,7 +219,7 @@ class Pult:
                         if lauf == self.lauf and (fehlt >= AUSFALL or self.zustand != VERBUNDEN):
                             self._getrennt(GETRENNT, str(exc))
                 except Exception:
-                    logging.exception("Abfrage")
+                    logging.exception("Request")
             with self.sperre:
                 abgelehnt = self.zustand == ABGELEHNT and lauf == self.lauf
             if abgelehnt:
@@ -240,13 +240,13 @@ class Pult:
             if neu is not None:
                 self.rev, self.keys = str(neu.get("rev") or ""), neu["keys"]
                 self.gehalten.clear()                         # eine schon gedrueckte Taste loest nichts Neues aus
-                logging.info("Neue Belegung %s geladen", self.rev)
+                logging.info("New layout %s loaded", self.rev)
                 try:
                     konfig.belegung_speichern(self.rev, self.keys)
                 except OSError as exc:
-                    logging.warning("Belegung nicht gespeichert: %s", exc)
+                    logging.warning("Layout not saved: %s", exc)
             if self.zustand != VERBUNDEN:
-                logging.info("Verbunden: %s, Raum %s", d.get("name"), d.get("room"))
+                logging.info("Connected: %s, room %s", d.get("name"), d.get("room"))
             self.zustand, self.meldung = VERBUNDEN, ""
             self.name, self.raum = str(d.get("name") or ""), str(d.get("room") or "")
             self.raum_ok, self.laeuft = d.get("room_ok") is not False, bool(d.get("running"))
@@ -313,7 +313,7 @@ class Pult:
 
     def _geraet_pruefen(self):
         if self.midi.port and not self.midi.da():
-            logging.warning("%s ausgesteckt", self.midi.port)
+            logging.warning("%s unplugged", self.midi.port)
             self.midi.schliessen()
             self.gehalten.clear()
         if self.midi.port or self.midi_pause:
@@ -321,7 +321,7 @@ class Pult:
         self.gezeichnet = {}
         try:
             if self.midi.oeffnen(self.cfg["midi"]):
-                logging.info("Geraet: %s", self.midi.port)
+                logging.info("Device: %s", self.midi.port)
                 self.geraet_zuletzt = self.midi.port
             self.geraet_fehler = ""
         except OSError as exc:

@@ -66,10 +66,10 @@ def zuruecksetzen(zuletzt=""):
     try:
         k = kennung(geraete(), zuletzt)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        logging.warning("USB-Liste: %s", exc)
+        logging.warning("USB list: %s", exc)
         return "usb_fehler"
     if not k:
         return "usb_fehlt"
     code = _als_admin("pnputil.exe", f'/restart-device "{k}"')
-    logging.info("USB zurueckgesetzt: %s -> %s", k, code)
+    logging.info("USB reset: %s -> %s", k, code)
     return "" if code == 0 else "usb_nein" if code is None else "usb_fehler"

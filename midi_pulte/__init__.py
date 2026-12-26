@@ -1,4 +1,4 @@
-"""Alle MIDI-Pulte, die das Programm kennt: eine Datei je Geraet, neue Dateien werden automatisch gefunden (siehe LIESMICH.md)."""
+"""Alle MIDI-Pulte, die das Programm kennt: eine Datei je Geraet, neue Dateien werden automatisch gefunden (siehe README.md)."""
 
 import importlib
 import pkgutil

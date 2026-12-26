@@ -18,7 +18,7 @@ FARBEN = {"green", "red", "orange", "yellow", "blue", "cyan", "purple", "pink", 
 
 
 class Tracker(http.server.ThreadingHTTPServer):
-    """Antwortet wie in SCHNITTSTELLE.md beschrieben. status: HTTP-Status fuer alle Anfragen"""
+    """Antwortet wie in INTERFACE.md beschrieben. status: HTTP-Status fuer alle Anfragen"""
     daemon_threads = True
 
     def __init__(self):

@@ -1,5 +1,5 @@
 [Unit]
-Description=DigiHub-Tracker-Remote-Midi-Tool (MIDI-Pult fuer den DigiHub Tracker)
+Description=DigiHub-Tracker-Remote-Midi-Tool (MIDI desk for the DigiHub Tracker)
 After=network-online.target sound.target
 Wants=network-online.target
 
@@ -11,7 +11,7 @@ Environment=DIGIHUB_PULT_ORDNER=/var/lib/digihub-pult
 Environment=PYTHONUNBUFFERED=1
 StateDirectory=digihub-pult
 StateDirectoryMode=0700
-# laedt die MIDI-Schnittstelle, falls sie beim Start noch fehlt
+# loads the MIDI interface if it is still missing at boot
 ExecStartPre=-+/sbin/modprobe snd-seq
 ExecStart=/opt/digihub-pult/digihub-pult --dienst
 Restart=always
