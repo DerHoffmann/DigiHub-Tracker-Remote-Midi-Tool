@@ -8,10 +8,9 @@ Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. 
 
 Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rights needed) or start `DigiHub-Tracker-Remote-Midi-Tool.exe` directly. The window is in German on a German Windows and in English everywhere else.
 
-1. Create a desk in the tracker and download `pult.json`.
-2. Choose **Open pult.json** in the window. Or enter IP address, API port and key, then press **Connect**.
+1. Create a desk in the tracker. It shows the key for this desk.
+2. Enter the IP address, API port and key in the window, then press **Connect**.
 3. If needed, select the MIDI desk and turn on **Start with Windows**.
-4. Delete `pult.json`, it contains the key in plain text.
 
 **If something hangs:**
 
@@ -20,7 +19,7 @@ Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rig
 
 The program runs only once. Starting it a second time shows the existing window and says that it is already running.
 
-Closing the window keeps the program running next to the clock. To quit, right-click the icon. Settings and log are in `%LOCALAPPDATA%\DigiHubPult` (the program was called "DigiHub Pult" up to version 1.1.0). The key is stored encrypted.
+Closing the window keeps the program running next to the clock. A Windows notification says so the first time after each start. To quit, right-click the icon. Settings and log are in `%LOCALAPPDATA%\DigiHubPult` (the program was called "DigiHub Pult" up to version 1.1.0). The key is stored encrypted.
 
 ## Raspberry Pi and Linux
 
@@ -35,6 +34,8 @@ tar xzf DigiHub-Tracker-Remote-Midi-Tool_*_linux_*.tar.gz
 cd DigiHub-Tracker-Remote-Midi-Tool_*/
 sudo sh install.sh pult.json
 ```
+
+`pult.json` is the file with IP, port and key that the tracker offers for download. Delete it afterwards, it contains the key in plain text.
 
 - Update: unpack the new package, then `sudo sh install.sh`
 - Remove: `sudo sh install.sh --remove`
@@ -67,7 +68,7 @@ Desks without dimmable lights leave available buttons off. Stop must be held for
 
 The version is set in `pult/__init__.py`.
 
-GitHub builds on every push, the packages are attached to each run under **Actions**. For a release, raise the version and push a matching tag, for example `v1.2.1`. GitHub then creates a draft with all packages. It only becomes public after you click **Publish release**.
+GitHub builds on every push, the packages are attached to each run under **Actions**. For a release, raise the version and push a matching tag, for example `v1.3.0`. GitHub then creates a draft with all packages. It only becomes public after you click **Publish release**.
 
 ## Folders
 

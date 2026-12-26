@@ -1,4 +1,4 @@
-# Tests and builds on every push. A tag like v1.2.1 also creates a release draft with all packages.
+# Tests and builds on every push. A tag like v1.3.0 also creates a release draft with all packages.
 name: Build
 
 on:
@@ -40,15 +40,18 @@ jobs:
           if (-not (Test-Path "$env:DIGIHUB_PULT_ORDNER\einstellungen.json")) { throw "The exe saved nothing" }
       - name: Try the update from 1.1.0 (then called DigiHub Pult) and uninstalling
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           function Install($file, $more) { Start-Process $file -ArgumentList (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") + $more) -Wait }
           function Check($what, $ok) { "$what -> $ok"; if (-not $ok) { throw $what } }
           $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"; $app = "$env:LOCALAPPDATA\Programs\DigiHub-Pult"
+          $exe = "dist\DigiHub-Tracker-Remote-Midi-Tool.exe"
           $new = "$app\DigiHub-Tracker-Remote-Midi-Tool.exe"; $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
-          gh release download v1.1.0 -R $env:GITHUB_REPOSITORY -p "*Setup*" -D old
-          Install (Get-Item old\*.exe).FullName "/TASKS=autostart"
+          # builds the 1.1.0 installer from its own setup script, only the name of the program matters here
+          $commit = "65fa0c2f866feea2a619231bdba36e7173ec8de0"
+          git fetch -q --depth 1 origin $commit; git worktree add -q old $commit
+          New-Item -ItemType Directory old\dist | Out-Null; Copy-Item $exe old\dist\DigiHub-Pult.exe
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp /DAppVersion=1.1.0 old\setup.iss
+          Install (Get-Item old\dist\*_Setup_*.exe).FullName "/TASKS=autostart"
           Check "1.1.0 installed" (Test-Path "$app\DigiHub-Pult.exe")
           Install (Get-Item dist\*_Setup_*.exe).FullName "/TASKS="
           Check "new exe present" (Test-Path $new)

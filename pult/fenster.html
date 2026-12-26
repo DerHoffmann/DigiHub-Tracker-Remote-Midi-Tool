@@ -21,7 +21,7 @@ button{padding:11px 14px;border-radius:9px;border:1px solid var(--line);backgrou
     <label><span data-t="port"></span><input id="port" inputmode="numeric" placeholder="8100"></label></div>
   <label><span data-t="key"></span><input id="key" type="password" autocomplete="off"></label>
   <label><span data-t="midi"></span><select id="midi"></select></label>
-  <div class="knoepfe"><button type="button" id="datei"></button><button class="pri" id="go"></button></div>
+  <div class="knoepfe"><button class="pri" id="go" style="grid-column:1/-1"></button></div>
 </form>
 <div id="fehler" role="alert"></div>
 <button type="button" id="auto" aria-pressed="false"><span data-t="auto"></span><i id="autoz"></i></button>
@@ -29,18 +29,18 @@ button{padding:11px 14px;border-radius:9px;border:1px solid var(--line);backgrou
 <div class="fuss" id="fuss"></div>
 <script>
 const $ = i => document.getElementById(i);
-const DE = {ip: "IP-Adresse des Trackers", port: "API-Port", key: "Schlüssel", midi: "MIDI-Pult", auto: "Mit Windows starten", an: "an", aus: "aus", datei: "pult.json öffnen", neu: "Belegung neu laden", usb: "USB zurücksetzen", ok_neu: "Belegung und Lampen werden neu geladen.", ok_usb: "USB zurückgesetzt, das Pult verbindet sich neu.", usb_los: "Windows fragt gleich nach Administratorrechten …", schon: "DigiHub-Tracker-Remote-Midi-Tool läuft schon. Es kann nur einmal gestartet werden.",
+const DE = {ip: "IP-Adresse des Trackers", port: "API-Port", key: "Schlüssel", midi: "MIDI-Pult", auto: "Mit Windows starten", an: "an", aus: "aus", neu: "Belegung neu laden", usb: "USB zurücksetzen", ok_neu: "Belegung und Lampen werden neu geladen.", ok_usb: "USB zurückgesetzt, das Pult verbindet sich neu.", usb_los: "Windows fragt gleich nach Administratorrechten …", schon: "DigiHub-Tracker-Remote-Midi-Tool läuft schon. Es kann nur einmal gestartet werden.",
   e_usb_fehlt: "Kein bekanntes MIDI-Pult am USB gefunden. Bitte das Kabel prüfen.", e_usb_nein: "Abgebrochen: Ohne Administratorrechte geht es nicht. Ausstecken und wieder einstecken hilft genauso.", e_usb_fehler: "Windows konnte das Gerät nicht zurücksetzen. Bitte ausstecken und wieder einstecken.", go: "Verbinden",
   da: "gespeichert, zum Ändern neu eingeben", selbst: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
   fuss: "Schließen legt das Fenster neben die Uhr. Beenden: Rechtsklick auf das Symbol.", raum: "Raum", laeuft: "läuft", steht: "gestoppt", raumweg: "Den Raum gibt es im Tracker nicht mehr.", kein: "Kein MIDI-Pult eingesteckt", belegt: "Das MIDI-Pult ist belegt. Benutzt es ein anderes Programm?",
-  start: "Verbinde …", leer: "Noch nicht eingerichtet", leer2: "IP, Port und Schlüssel eintragen oder pult.json öffnen.", verbunden: "Verbunden", getrennt: "Keine Verbindung zum Tracker", abgelehnt: "Schlüssel abgelehnt oder Pult gesperrt", abgelehnt2: "Neuer Versuch jede Minute oder mit „Verbinden“.",
-  e_ip: "Bitte die IP-Adresse des Trackers eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Die Einstellungen konnten nicht gespeichert werden.", e_autostart: "Der Autostart konnte nicht geändert werden.", e_datei: "Das ist keine pult.json aus dem Tracker.", ok_datei: "Übernommen. Lösche pult.json jetzt, der Schlüssel steht lesbar darin."};
-const EN = {ip: "Tracker IP address", port: "API port", key: "Key", midi: "MIDI desk", auto: "Start with Windows", an: "on", aus: "off", datei: "Open pult.json", neu: "Reload layout", usb: "Reset USB", ok_neu: "Reloading layout and lights.", ok_usb: "USB reset, the desk is reconnecting.", usb_los: "Windows will ask for administrator rights …", schon: "DigiHub-Tracker-Remote-Midi-Tool is already running. It can only run once.",
+  start: "Verbinde …", leer: "Noch nicht eingerichtet", leer2: "IP, Port und Schlüssel aus dem Tracker eintragen.", verbunden: "Verbunden", getrennt: "Keine Verbindung zum Tracker", abgelehnt: "Schlüssel abgelehnt oder Pult gesperrt", abgelehnt2: "Neuer Versuch jede Minute oder mit „Verbinden“.",
+  e_ip: "Bitte die IP-Adresse des Trackers eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Die Einstellungen konnten nicht gespeichert werden.", e_autostart: "Der Autostart konnte nicht geändert werden."};
+const EN = {ip: "Tracker IP address", port: "API port", key: "Key", midi: "MIDI desk", auto: "Start with Windows", an: "on", aus: "off", neu: "Reload layout", usb: "Reset USB", ok_neu: "Reloading layout and lights.", ok_usb: "USB reset, the desk is reconnecting.", usb_los: "Windows will ask for administrator rights …", schon: "DigiHub-Tracker-Remote-Midi-Tool is already running. It can only run once.",
   e_usb_fehlt: "No known MIDI desk found on USB. Please check the cable.", e_usb_nein: "Cancelled: this needs administrator rights. Unplugging and plugging in again works just as well.", e_usb_fehler: "Windows could not reset the device. Please unplug it and plug it in again.", go: "Connect",
   da: "saved, type to replace", selbst: "Detect automatically", nicht: "not supported", weg: "not plugged in",
   fuss: "Closing moves the window next to the clock. Quit: right-click the icon.", raum: "Room", laeuft: "running", steht: "stopped", raumweg: "The room no longer exists in the tracker.", kein: "No MIDI desk plugged in", belegt: "The MIDI desk is busy. Is another program using it?",
-  start: "Connecting …", leer: "Not set up yet", leer2: "Enter IP, port and key, or open pult.json.", verbunden: "Connected", getrennt: "No connection to the tracker", abgelehnt: "Key rejected or desk blocked", abgelehnt2: "Tries again every minute, or press “Connect”.",
-  e_ip: "Please enter the tracker's IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "The settings could not be saved.", e_autostart: "Autostart could not be changed.", e_datei: "This is not a pult.json from the tracker.", ok_datei: "Applied. Delete pult.json now, it contains the key in readable form."};
+  start: "Connecting …", leer: "Not set up yet", leer2: "Enter the IP, port and key from the tracker.", verbunden: "Connected", getrennt: "No connection to the tracker", abgelehnt: "Key rejected or desk blocked", abgelehnt2: "Tries again every minute, or press “Connect”.",
+  e_ip: "Please enter the tracker's IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "The settings could not be saved.", e_autostart: "Autostart could not be changed."};
 let T = DE, liste = "", wunsch = "";
 const FARBE = {verbunden: "var(--ok)", getrennt: "var(--bad)", abgelehnt: "var(--pur)", start: "var(--warn)", leer: "var(--mut)"};
 const melde = (t, gut) => { $("fehler").textContent = t || ""; $("fehler").style.color = gut ? "var(--ok)" : ""; };
@@ -64,13 +64,11 @@ async function stand() {
 window.addEventListener("pywebviewready", async () => {
   const d = await pywebview.api.start(); T = d.de ? DE : EN; document.documentElement.lang = d.de ? "de" : "en";
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[e.dataset.t]; });
-  $("datei").textContent = T.datei; $("go").textContent = T.go; $("neu").textContent = T.neu; $("usb").textContent = T.usb; $("fuss").textContent = `${T.fuss} Version ${d.version}`;
+  $("go").textContent = T.go; $("neu").textContent = T.neu; $("usb").textContent = T.usb; $("fuss").textContent = `${T.fuss} Version ${d.version}`;
   $("ip").value = d.ip; $("port").value = d.port; wunsch = d.midi; $("key").placeholder = d.hat_schluessel ? T.da : ""; autoZeigen(d.autostart); stand();
 });
 $("form").onsubmit = async e => { e.preventDefault(); const r = await pywebview.api.verbinden($("ip").value, $("port").value, $("key").value, $("midi").value);
   melde(r.fehler && T["e_" + r.fehler]); if (r.ok) { $("key").value = ""; $("key").placeholder = T.da; } };
-$("datei").onclick = async () => { const r = await pywebview.api.datei(); if (r.abbruch) return; if (r.fehler) return melde(T["e_" + r.fehler]);
-  $("ip").value = r.ip; $("port").value = r.port; $("key").value = ""; $("key").placeholder = T.da; melde(T.ok_datei, true); };
 $("auto").onclick = async () => { const r = await pywebview.api.autostart($("auto").getAttribute("aria-pressed") !== "true"); autoZeigen(r.autostart); melde(r.fehler && T["e_" + r.fehler]); };
 $("neu").onclick = async () => { await pywebview.api.neu_laden(); melde(T.ok_neu, true); };
 $("usb").onclick = async () => { $("usb").disabled = true; melde(T.usb_los, true);

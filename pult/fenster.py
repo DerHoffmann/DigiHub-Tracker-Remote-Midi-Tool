@@ -136,26 +136,13 @@ class Bruecke:
             self._pult.midi_freigeben(False)                          # verbindet sich danach von selbst neu
         return {"fehler": fehler} if fehler else {"ok": True}
 
-    def datei(self):
-        """pult.json aus dem Tracker oeffnen, uebernehmen und verbinden"""
-        import webview
-        wahl = self._fenster.create_file_dialog(webview.FileDialog.OPEN, file_types=("pult.json (*.json)",))
-        if not wahl:
-            return {"abbruch": True}
-        try:
-            d = konfig.import_datei(wahl[0])
-        except ValueError:
-            return {"fehler": "datei"}
-        r = self.verbinden(d["ip"], d["port"], d["schluessel"], self._pult.cfg["midi"])
-        return {**r, "ip": d["ip"], "port": d["port"]}
-
 
 def zeigen(pult, minimiert=False):
     """Oeffnet das Fenster und kehrt erst beim Beenden zurueck."""
     import webview
     from PIL import Image
     import pystray
-    de, ende = deutsch(), {"ja": False}
+    de, ende, gemeldet = deutsch(), {"ja": False}, threading.Event()
     b = Bruecke(pult)
     with open(ressource("fenster.html"), encoding="utf-8") as f:
         seite = f.read()
@@ -177,10 +164,22 @@ def zeigen(pult, minimiert=False):
         ende["ja"] = True
         w.destroy()
 
+    def in_den_hintergrund():
+        w.hide()
+        if gemeldet.is_set():                                         # nur beim ersten Schliessen, sonst nervt es
+            return
+        gemeldet.set()
+        try:
+            icon.notify("Das Programm läuft im Hintergrund weiter, das MIDI-Pult bleibt verbunden. Öffnen oder beenden: Symbol neben der Uhr." if de else
+                        "The program keeps running in the background, the MIDI desk stays connected. To open or quit it, use the icon next to the clock.")
+            logging.info("Background notification shown")
+        except Exception as exc:                                      # ohne Hinweis geht es auch
+            logging.warning("Notification: %s", exc)
+
     def schliessen():
         if ende["ja"]:
             return True
-        threading.Thread(target=w.hide, daemon=True).start()          # nicht aus dem Fenster-Ereignis heraus
+        threading.Thread(target=in_den_hintergrund, daemon=True).start()          # nicht aus dem Fenster-Ereignis heraus
         return False
     w.events.closing += schliessen
     icon = pystray.Icon("DigiHubPult", Image.open(ressource("pult.ico")), "DigiHub-Tracker-Remote-Midi-Tool", pystray.Menu(
