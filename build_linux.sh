@@ -57,8 +57,9 @@ cp "$WORK/dist/$NAME" "$WORK/$ARCH/"
 chmod 755 "$WORK/$ARCH/$NAME"
 paket "$ARCH"
 cp digihub_pult.py "$WORK/source/"
-cp pult/{__init__,einrichten,kern,konfig,midi}.py "$WORK/source/pult/"
+cp pult/{__init__,einrichten,kern,konfig,midi,warten}.py "$WORK/source/pult/"
 cp -r midi_pulte "$WORK/source/"
+(cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.einrichten, pult.midi") || { echo "ERROR: a file is missing in the source package"; exit 1; }
 paket source
 cp linux/install.sh "$OUT/install.sh"          # own file in the release: downloads the right package
 ls -l "$OUT"
