@@ -6,9 +6,10 @@ Klaviatur, Regler und Randtasten werden nicht benutzt."""
 from midi_pulte._hilfe import palette, suche, zweiter_anschluss
 
 NAME = "Akai APC Key 25 mk2"
-KANAL = {"schwach": 1, "hell": 6, "blinkt": 14}
+KANAL = {"gedimmt": 0, "schwach": 1, "hell": 6, "blinkt": 14}
 NOTE = [(4 - r) * 8 + s for r in range(5) for s in range(8)]
 TASTEN = {(0x90, note): n for n, note in enumerate(NOTE)}
+DIMMBAR = range(40)
 
 
 def passt(port):

@@ -8,7 +8,7 @@ The "Regiepulte" (control desks) page in the tracker always shows 8x8 buttons. I
 
 | File | Device | Buttons used | Fields on the page | Lights |
 |---|---|---|---|---|
-| `apc_mini_mk2.py` | Akai APC mini mk2 | 8x8 grid | all | colours, dim and bright |
+| `apc_mini_mk2.py` | Akai APC mini mk2 | 8x8 grid, right column, bottom row | all, plus the border buttons | colours, dim and bright; border buttons on and off only |
 | `launchpad_x.py` | Novation Launchpad X | 8x8 grid | all | colours, dim and bright |
 | `apc40_mk2.py` | Akai APC40 mkII | 8x5 clip grid | rows 1 to 5 | colours, dim and bright |
 | `apc_key25_mk2.py` | Akai APC Key 25 mk2 | 8x5 grid | rows 1 to 5 | colours, dim and bright |
@@ -26,7 +26,7 @@ The "Regiepulte" (control desks) page in the tracker always shows 8x8 buttons. I
 
 **Lights that are on and off only:** available buttons stay off, only active ones light up. With single-colour lights, "no connection" and "key rejected" look the same, the program window shows which one it is.
 
-Knobs and faders are not used. The **Faderfox PC4** only has knobs and no buttons, so there is no profile for it.
+Knobs and faders switch nothing. The faders of the APC mini mk2 are only shown live in the tracker. The **Faderfox PC4** only has knobs and no buttons, so there is no profile for it.
 
 ## Device settings
 
@@ -52,10 +52,12 @@ Only the APC mini mk2 has been tested on the real device: buttons, colours, dim 
 Copy and adapt a similar file. Files starting with `_` are not desks.
 
 - `NAME`: display name
-- `TASTEN` (buttons): `{(status, number): field}`. Status is `0x90` to `0x9F` for notes, `0xB0` to `0xBF` for control change, including the channel. Fields are 0 to 63, row by row from the top left.
+- `TASTEN` (buttons): `{(status, number): field}`. Status is `0x90` to `0x9F` for notes, `0xB0` to `0xBF` for control change, including the channel. Fields are 0 to 63, row by row from the top left, then 64 to 71 for a right border column and 72 to 79 for a bottom border row.
 - `passt(port)` (matches): does this MIDI port belong to the device?
 - `taste(nachricht)` (button): → `(field, pressed)` or `None`
 - `lampe(n, farbe, art)` (light): → list of MIDI messages, empty for fields the device doesn't have. `art` is `aus` (off), `schwach` (dim), `hell` (bright) or `blinkt` (blinking). Colours: `green red orange yellow blue cyan purple pink white`
+- `DIMMBAR` (optional, dimmable): fields whose light also knows the `art` `gedimmt` (very dim)
+- `FADER` (optional): `{(status, number): fader}`, 0 to 8 from the left
 - `START`, `ENDE` (optional): messages sent when connecting and disconnecting
 - `SELBST_BLINKEN = True` (optional): the device can't blink, the program does it instead.
 

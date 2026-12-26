@@ -58,6 +58,10 @@ On Linux the key is stored unencrypted in a file that only the service can read.
 
 **Light test:** when a desk is plugged in or the program starts, all buttons light up briefly in red, green, blue and white, so you can see that every light works. Desks with fewer colours only show the ones they have. Pressing a button ends the test early, and the button works as usual.
 
+**Saving the lights:** the tracker sets after how many minutes without activity the lights are dimmed or switched off. Any press or change brings them back. If the desk is completely dark, **the first press only wakes it up**, so press again to trigger something. This also applies to stop. Fault and warning buttons keep blinking. Without a connection, only one button blinks after 5 minutes.
+
+**MIDI learn:** while it is running in the tracker, the desk switches nothing.
+
 Desks without dimmable lights leave available buttons off. Stop must be held for 1 second.
 
 ## Building

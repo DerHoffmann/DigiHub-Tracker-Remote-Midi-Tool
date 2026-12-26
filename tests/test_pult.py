@@ -26,6 +26,7 @@ class Tracker(http.server.ThreadingHTTPServer):
         self.status, self.rev, self.befehle, self.gemeldet, self.anfragen, self.bremse = 200, "a", [], {}, 0, 0
         self.keys = {"0": {"fn": "start", "color": "green"}, "1": {"fn": "stop", "color": "red"}}
         self.lampen = "db" + "." * 62
+        self.mehr, self.live_antwort, self.pakete = {}, {}, []
 
 
 class Antwort(http.server.BaseHTTPRequestHandler):
@@ -40,9 +41,12 @@ class Antwort(http.server.BaseHTTPRequestHandler):
             status = 401
         if status == 200 and self.path == "/pult/status":
             t.gemeldet = body
-            d = {"rev": t.rev, "lamps": t.lampen, "name": "P1", "room": "Raum1", "room_ok": True, "running": False}
+            d = {"rev": t.rev, "lamps": t.lampen, "name": "P1", "room": "Raum1", "room_ok": True, "running": False, **t.mehr}
         elif status == 200 and self.path == "/pult/belegung":
             d = {"rev": t.rev, "keys": t.keys}
+        elif status == 200 and self.path == "/pult/live":
+            t.pakete.append((time.monotonic(), body["events"]))
+            d = {"ok": True, "live": t.mehr.get("live", False), "learn": t.mehr.get("learn", False), **t.live_antwort}
         elif status == 200:
             t.befehle.append((body["key"], body["rev"], body["held"]))
             time.sleep(t.bremse)
@@ -55,6 +59,8 @@ class Antwort(http.server.BaseHTTPRequestHandler):
 
 
 class FakeMidi:
+    modell, felder, dimmbar = "Akai APC mini mk2", range(80), range(64)
+
     def __init__(self):
         self.port, self.steckt, self.led, self.neu = "", True, {}, []
 
@@ -65,9 +71,10 @@ class FakeMidi:
         self.port = "APC mini mk2" if self.steckt else ""
         return self.steckt
 
-    def tasten(self):
+    def ereignisse(self):
+        """neu: (Taste, gedrueckt) oder ein fertiges Ereignis"""
         out, self.neu = self.neu, []
-        return out
+        return [e if isinstance(e, dict) else {"midi": [144, e[0], 127 * e[1]], "key": e[0], "down": e[1]} for e in out]
 
     def lampe(self, n, farbe, art):
         self.led[n] = (farbe, art)
@@ -162,7 +169,7 @@ class Programm(unittest.TestCase):
     def test_lampentest_beim_anschliessen(self):
         gesehen = []
         self.m.testfarben = ["red", "green", "blue", "white"]
-        self.m.lampe = lambda n, farbe, art: (self.m.led.__setitem__(n, (farbe, art)), n == 63 and gesehen.append((farbe, art)))
+        self.m.lampe = lambda n, farbe, art: (self.m.led.__setitem__(n, (farbe, art)), n == 79 and gesehen.append((farbe, art)))
         self.m.steckt = False
         self.assertTrue(bis(lambda: not self.m.port))
         self.m.steckt = True
@@ -195,6 +202,138 @@ class Programm(unittest.TestCase):
         self.m.led.clear()
         self.m.steckt = True
         self.assertTrue(bis(lambda: self.m.led.get(0) == ("green", "schwach")))
+
+
+    # ---------------------------------------------------------- seit Tracker 1.63.2
+    def ruhe(self, sekunden):
+        """So tun, als haette seit so vielen Sekunden niemand etwas gedrueckt"""
+        with self.p.sperre:
+            self.p.ruhe_seit = time.monotonic() - sekunden
+
+    def zeigt(self, zeit=2.0, **led):
+        return bis(lambda: all(self.m.led.get(int(n[1:])) == was for n, was in led.items()), zeit)
+
+    def test_meldet_modell_und_felder(self):
+        self.assertTrue(bis(lambda: self.t.gemeldet.get("fields") == "1" * 80))
+        self.assertEqual(self.t.gemeldet["model"], "Akai APC mini mk2")
+        self.m.felder = [0, 1, 27]
+        self.assertTrue(bis(lambda: self.t.gemeldet["fields"] == "11" + "0" * 25 + "1" + "0" * 52))
+        self.m.steckt = False
+        self.assertTrue(bis(lambda: "fields" not in self.t.gemeldet))
+
+    def test_randtasten_mit_80_lampen(self):
+        self.t.keys = {**self.t.keys, "64": {"fn": "scene", "color": "red"}, "79": {"fn": "fault", "color": "red"}}
+        self.t.lampen, self.t.rev = "db" + "." * 62 + "b" + "." * 14 + "h", "b"
+        self.assertTrue(self.zeigt(3, _64=("red", "hell"), _79=("red", "blinkt")))
+        self.m.neu += [(79, True), (64, True)]                    # eine Meldetaste schaltet nichts
+        self.assertTrue(bis(lambda: self.t.befehle))
+        time.sleep(0.2)
+        self.assertEqual(self.t.befehle, [(64, "b", False)])
+
+    def test_dimmen_und_aufwecken(self):
+        self.t.keys = {**self.t.keys, "2": {"fn": "hold", "color": "blue"}, "3": {"fn": "fault", "color": "red"}, "64": {"fn": "scene", "color": "red"}}
+        self.t.lampen, self.t.rev = "dbhh" + "." * 60 + "b" + "." * 15, "b"
+        self.assertTrue(self.zeigt(3, _2=("blue", "blinkt")))
+        self.ruhe(100_000)
+        time.sleep(0.2)
+        self.assertEqual(self.m.led[1], ("red", "hell"))          # ohne Angaben vom Tracker wird nie gedimmt
+        self.t.mehr = {"dim_min": 5, "off_min": 30}
+        self.assertTrue(bis(lambda: self.p.off_min == 30))
+        self.ruhe(299)
+        self.assertEqual(self.p.stufe(), "")
+        self.ruhe(301)
+        self.assertTrue(self.zeigt(_0=("green", "gedimmt"), _1=("red", "gedimmt"), _2=("blue", "gedimmt"), _3=("red", "blinkt"), _64=("red", "hell")))
+        self.m.neu.append((0, True))                              # nur gedimmt: wirkt sofort
+        self.assertTrue(self.zeigt(_0=("green", "schwach"), _1=("red", "hell")))
+        self.assertTrue(bis(lambda: self.t.befehle == [(0, "b", False)]))
+        self.ruhe(1801)
+        self.assertTrue(self.zeigt(_0=("white", "aus"), _1=("white", "aus"), _2=("white", "aus"), _3=("red", "blinkt"), _64=("white", "aus")))
+        self.m.neu.append((1, True))                              # ganz aus: der erste Druck weckt nur, auch Stopp-Halten zaehlt nicht
+        self.assertTrue(self.zeigt(_1=("red", "hell")))
+        time.sleep(1.3)
+        self.m.neu.append((1, False))
+        self.assertEqual(len(self.t.befehle), 1)
+        self.m.neu.append((0, True))
+        self.assertTrue(bis(lambda: len(self.t.befehle) == 2))
+
+    def test_aenderung_im_tracker_weckt(self):
+        self.t.mehr = {"dim_min": 0, "off_min": 1}
+        self.assertTrue(bis(lambda: self.p.off_min == 1))
+        for aendern in (lambda: setattr(self.t, "lampen", "bb" + "." * 62), lambda: self.t.mehr.update(running=True)):
+            self.ruhe(61)
+            self.assertTrue(self.zeigt(_1=("white", "aus")))
+            aendern()
+            self.assertTrue(self.zeigt(_1=("red", "hell")))
+        self.ruhe(61)
+        self.assertTrue(self.zeigt(_1=("white", "aus")))
+        self.m.neu.append({"midi": [176, 48, 5], "fader": 0, "value": 5})
+        self.assertTrue(self.zeigt(_1=("red", "hell")))
+        self.t.mehr = {"dim_min": "x", "off_min": True}           # unbrauchbare Angaben: kein Dimmen
+        self.assertTrue(bis(lambda: self.p.off_min == 0))
+
+    def test_ohne_verbindung_blinkt_spaeter_nur_eine_taste(self):
+        self.t.status = 503
+        self.assertTrue(self.zeigt(4, _0=("red", "blinkt"), _79=("red", "blinkt")))
+        self.ruhe(301)
+        self.assertTrue(self.zeigt(_0=("red", "blinkt"), _1=("white", "aus"), _79=("white", "aus")))
+        self.t.status = 200
+        self.assertTrue(self.zeigt(3, _0=("green", "schwach"), _1=("red", "hell")))
+
+    def test_live_werte(self):
+        self.m.neu.append((40, True))
+        time.sleep(0.3)
+        self.assertEqual(self.t.pakete, [])                       # niemand sieht zu
+        self.t.mehr = {"live": True}
+        self.assertTrue(bis(lambda: self.p.live))
+        self.m.neu += [(40, True), *({"midi": [176, 48, v], "fader": 0, "value": v} for v in range(100)), {"midi": [144, 122, 127]}, (40, False)]
+        self.assertTrue(bis(lambda: self.t.pakete))
+        self.assertEqual(self.t.pakete[0][1], [{"midi": [144, 40, 127], "key": 40, "down": True}, {"midi": [176, 48, 99], "fader": 0, "value": 99},
+                                               {"midi": [144, 122, 127]}, {"midi": [144, 40, 0], "key": 40, "down": False}])
+        self.m.neu += [{"midi": [144, 122, n]} for n in range(120)]
+        self.assertTrue(bis(lambda: len(self.t.pakete) == 4))
+        self.assertEqual([len(p) for _, p in self.t.pakete[1:]], [50, 50, 20])
+        self.assertGreaterEqual(self.t.pakete[3][0] - self.t.pakete[1][0], 0.19)
+        self.assertEqual(self.t.befehle, [])
+        self.t.live_antwort = {"live": False}                     # die Antwort gilt sofort
+        self.m.neu.append((40, True))
+        self.assertTrue(bis(lambda: not self.p.live, 0.8))
+
+    def test_live_fehler_stoert_nicht(self):
+        self.t.mehr = {"live": True}
+        self.assertTrue(bis(lambda: self.p.live))
+        echt, versuche = self.p.senden, []
+
+        def senden(cfg, pfad, daten, warten):
+            if pfad != "/pult/live":
+                return echt(cfg, pfad, daten, warten)
+            versuche.append(daten)
+            time.sleep(0.5)
+            raise kern.Fehler("weg") if len(versuche) == 1 else kern.Abgelehnt("nein")
+        self.p.senden = senden
+        self.m.neu.append((0, True))
+        self.assertTrue(bis(lambda: self.t.befehle, 0.4))         # der Befehl wartet nicht auf die Live-Werte
+        time.sleep(0.6)
+        self.m.neu.append((5, True))
+        time.sleep(1.0)
+        self.assertEqual((len(versuche), self.p.zustand), (2, kern.VERBUNDEN))
+
+    def test_lernen_schaltet_nichts(self):
+        self.m.neu.append((1, True))                              # Stopp wird gerade gehalten
+        self.assertTrue(bis(lambda: self.p.gehalten))
+        with self.p.sperre:
+            self.p._auftrag(0, False)
+            self.p._modus({"learn": True})
+        self.t.mehr = {"learn": True}
+        self.assertEqual(self.p.gehalten, {})
+        self.assertTrue(bis(lambda: self.p.learn))
+        self.m.neu += [(0, True), (1, True)]
+        self.assertTrue(bis(lambda: self.t.pakete))
+        time.sleep(1.3)
+        self.assertEqual(self.t.befehle, [])
+        self.t.mehr = {}
+        self.assertTrue(bis(lambda: not self.p.learn))
+        self.m.neu += [(0, True)]
+        self.assertTrue(bis(lambda: self.t.befehle == [(0, "a", False)]))
 
 
 class Einstellungen(unittest.TestCase):
@@ -239,7 +378,8 @@ class Usb(unittest.TestCase):
 class MidiPulte(unittest.TestCase):
     # Anschluss, Zahl der Tasten, erste und letzte Taste als MIDI-Nachricht
     GERAETE = {
-        "apc_mini_mk2": ("APC mini mk2", 64, (0, [0x90, 56, 127]), (63, [0x90, 7, 127])),
+        "apc_mini_mk2": ("APC mini mk2", 80, (0, [0x90, 56, 127]), (63, [0x90, 7, 127]), (64, [0x90, 112, 127]), (71, [0x90, 119, 127]),
+                         (72, [0x90, 100, 127]), (79, [0x90, 107, 127])),
         "apc_key25_mk2": ("MIDIIN2 (APC Key 25 mk2)", 40, (0, [0x90, 32, 127]), (39, [0x90, 7, 127])),
         "apc40_mk2": ("APC40 mkII", 40, (0, [0x90, 32, 127]), (39, [0x90, 7, 127])),
         "apc40": ("Akai APC40", 40, (0, [0x90, 53, 127]), (39, [0x97, 57, 127])),
@@ -264,7 +404,7 @@ class MidiPulte(unittest.TestCase):
                 self.assertEqual([q.NAME for q in PULTE if q.passt(port)], [p.NAME])           # genau ein Profil je Geraet
                 nummern = sorted(p.TASTEN.values())
                 self.assertEqual((len(nummern), len(set(nummern))), (zahl, zahl))
-                self.assertTrue(0 <= nummern[0] and nummern[-1] < 64)
+                self.assertTrue(0 <= nummern[0] and nummern[-1] < 80)
                 for n, m in proben:
                     self.assertEqual(p.taste(m), (n, True))
                     self.assertEqual(p.taste([m[0], m[1], 0]), (n, False))
@@ -272,7 +412,9 @@ class MidiPulte(unittest.TestCase):
                         self.assertEqual(p.taste([m[0] - 0x10, m[1], 64]), (n, False))
                 for fremd in ([0xF8], [0xE0, 1, 1], [0xB5, 99, 1]):
                     self.assertIsNone(p.taste(fremd))
-                for n in range(64):
+                for n in range(80):
+                    if n >= 64 and p.NAME != "Akai APC mini mk2":
+                        break                                             # Randtasten gibt es nur dort
                     for farbe in FARBEN | {"unbekannt"}:
                         bild = {art: p.lampe(n, farbe, art) for art in ("aus", "schwach", "hell", "blinkt")}
                         if n not in nummern:
@@ -280,6 +422,9 @@ class MidiPulte(unittest.TestCase):
                             continue
                         self.assertNotEqual(bild["hell"], bild["aus"])
                         self.assertNotEqual(bild["hell"], bild["schwach"])
+                        if n in getattr(p, "DIMMBAR", ()):
+                            bild["gedimmt"] = p.lampe(n, farbe, "gedimmt")
+                            self.assertNotIn(bild["gedimmt"], (bild["aus"], bild["schwach"], bild["hell"]))
                         if not getattr(p, "SELBST_BLINKEN", False):
                             self.assertNotIn(bild["blinkt"], (bild["aus"], bild["schwach"], bild["hell"]))
                         for m in sum(bild.values(), []):
@@ -308,6 +453,14 @@ class MidiPulte(unittest.TestCase):
             self.assertIsNone(profil_fuer(name), name)
         for name in ("APC mini mk2:APC mini mk2 APC mini mk2 Contr", "Launchpad X:Launchpad X LPX MIDI In", "LCXL3 1:LCXL3 1 LCXL3 1 DAW In"):
             self.assertIsNotNone(profil_fuer(name), name)
+
+    def test_ereignisse(self):
+        m, roh = Midi.__new__(Midi), [[0x90, 56, 127], [0x80, 56, 0], [0xB0, 48, 90], [0xB0, 56, 1], [0x90, 122, 127], [0xF8], [0xF0, 1, 2, 0xF7]]
+        m.profil, m._auf_in = next(p for p in PULTE if p.NAME == "Akai APC mini mk2"), mock.Mock()
+        m._auf_in.get_message.side_effect = [(r, 0.0) for r in roh] + [None]
+        self.assertEqual(m.ereignisse(), [{"midi": [0x90, 56, 127], "key": 0, "down": True}, {"midi": [0x80, 56, 0], "key": 0, "down": False},
+                                          {"midi": [0xB0, 48, 90], "fader": 0, "value": 90}, {"midi": [0xB0, 56, 1], "fader": 8, "value": 1}, {"midi": [0x90, 122, 127]}])
+        self.assertEqual((m.modell, m.felder, list(m.dimmbar)), ("Akai APC mini mk2", list(range(80)), list(range(64))))
 
     def test_ein_und_ausgang_finden(self):
         """Anschluesse mit verschiedenen Namen, Start- und Endmeldung"""

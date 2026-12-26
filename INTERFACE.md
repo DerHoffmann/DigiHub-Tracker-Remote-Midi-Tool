@@ -2,7 +2,9 @@
 
 The desk asks, the tracker answers. All requests are `POST` with JSON on the API control port. The key is sent in the `X-Pult-Key` header, never in the address. The tracker derives the room from the key only.
 
-Buttons are numbered 0 to 63, row by row from the top left.
+Buttons 0 to 63 are the 8x8 grid, row by row from the top left. Buttons 64 to 71 are the right border column from top to bottom, 72 to 79 the bottom border row from left to right. Only the Akai APC mini mk2 has the border buttons so far.
+
+Fields marked *(1.5.0)* are new in version 1.5.0 of the tool. If the tracker does not send them, the tool behaves as before.
 
 ## POST /pult/status (every second)
 
@@ -10,13 +12,26 @@ Request: `{"apc": true, "device": "APC mini mk2", "rev": "<loaded layout>", "ver
 
 Response: `{"rev": "<current layout>", "lamps": "<64 characters>", "name": "...", "room": "...", "room_ok": true, "running": false}`
 
-`lamps` has one character per button: `.` off, `d` dim (available), `b` bright (active), `h` blinking (held). If `rev` differs from the loaded one, the desk fetches the layout immediately.
+The request also contains *(1.5.0)*:
+
+- `model`: name of the device profile, for example `"Akai APC mini mk2"`, empty without a device. `device` is the name of the MIDI port.
+- `fields`: 80 characters, `1` if the device has this button, otherwise `0`. Only sent while a device is open.
+
+The response may also contain *(1.5.0)*:
+
+- `dim_min`, `off_min`: minutes without activity until the lights are dimmed or switched off, 0 or missing = never
+- `live`: `true` = somebody is watching in the tracker, send MIDI values to `/pult/live`
+- `learn`: `true` = MIDI learn is running. The tool sends no commands and discards held and waiting button presses.
+
+`lamps` has 64 or 80 characters, 80 only if the request contained `fields`. One character per button: `.` off, `d` dim (available), `b` bright (active), `h` blinking (held). If `rev` differs from the loaded one, the desk fetches the layout immediately.
 
 ## POST /pult/belegung (layout)
 
 Request: `{}`. Response: `{"rev": "...", "keys": {"0": {"fn": "start", "color": "green"}}}`
 
 - `fn`: `start stop scene hold release`. Only the tracker knows which scene or zone is meant.
+- `fn`: `fault warn ending` only show something (fault, warning, room is about to end). They blink with `h`, otherwise they are `.`. Pressing them sends no command.
+- `keys` may contain buttons 64 to 79 *(1.5.0)*.
 - `color`: `green red orange yellow blue cyan purple pink white`
 
 ## POST /pult/befehl (command)
@@ -27,6 +42,28 @@ Request: `{"key": 0, "rev": "...", "held": false}`. Response: `{"ok": true, "ign
 - `ignored: true`: the tracker's double-press protection was triggered.
 - The desk never repeats a command.
 
+## POST /pult/live *(1.5.0)*
+
+Only while `live` or `learn` is `true` and only if something happened, at most every 100 ms.
+
+Request: `{"events": [{"midi": [144, 56, 127], "key": 0, "down": true}, {"midi": [176, 48, 90], "fader": 0, "value": 90}, {"midi": [144, 122, 127]}]}`
+
+- `midi`: the raw message, at most 3 bytes, no SysEx and no clock
+- `key`, `down`: for buttons the profile knows, even if they are not assigned or dark
+- `fader` (0 to 8 from the left), `value` (0 to 127): for faders, only the last value per request
+- At most 50 events per request.
+
+Response: `{"ok": true, "live": true, "learn": false}`, applied immediately. The tool ignores errors here and never repeats a request.
+
+## Dimming *(1.5.0)*
+
+The tool measures the inactivity itself. Activity is any button press or fader movement, a change of `lamps`, `running` or `rev`, and a new connection.
+
+- After `dim_min` the lights are very dim. Lights that can't be dimmed stay as they are.
+- After `off_min` they are off. The first button press then only wakes the desk up and triggers nothing, not even holding stop.
+- `fault`, `warn` and `ending` keep blinking brightly.
+- Without a connection or with a rejected key, only one button blinks after 5 minutes.
+
 ## Errors
 
 Response: `{"error": "plain text"}`
@@ -34,7 +71,7 @@ Response: `{"error": "plain text"}`
 | Status | Meaning | Desk |
 |---|---|---|
 | 401 | wrong key or desk blocked | purple, 1 minute pause |
-| 409 | `rev` is outdated, nothing was switched | button blinks red briefly, layout is reloaded |
+| 409 | `rev` is outdated or MIDI learn is running, nothing was switched | button blinks red briefly, layout is reloaded |
 | 400, 404 | command not possible | button blinks red briefly |
 | 503 | module or API control is off | red, keeps trying |
 

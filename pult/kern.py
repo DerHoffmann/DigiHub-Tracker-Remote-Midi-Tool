@@ -1,8 +1,9 @@
 """Kern des Pult-Programms, gleich fuer Windows und Raspberry Pi.
 
-Drei Dinge laufen nebeneinander: die Schleife (Geraet, Lampen, Stopp-Taste), die Abfrage des Trackers (jede Sekunde) und
-die Befehle. So haelt ein langsamer Raumstart weder Lampen noch Abfrage auf."""
+Vier Dinge laufen nebeneinander: die Schleife (Geraet, Lampen, Stopp-Taste), die Abfrage des Trackers (jede Sekunde), die
+Befehle und die Live-Werte. So haelt ein langsamer Raumstart weder Lampen noch Abfrage auf."""
 
+import collections
 import http.client
 import json
 import logging
@@ -20,6 +21,12 @@ BLINKEN_S = 0.25           # Takt fuer Geraete, die nicht selbst blinken koennen
 LAMPENTEST_S = 0.4         # so lange zeigt der Lampentest jede Farbe
 HINWEIS_S = 0.8            # so lange zeigt eine Taste, dass ein Befehl nicht ausgefuehrt wurde
 
+LIVE_S = 0.1               # hoechstens so oft gehen Live-Werte an den Tracker
+LIVE_MAX = 50              # Ereignisse je Anfrage
+FEHLER_RUHE_S = 300.0      # danach blinkt ohne Verbindung nur noch eine Taste
+
+FELDER = 80                # 0-63 Feld, 64-71 rechte Randspalte, 72-79 untere Randreihe
+MELDER = ("fault", "warn", "ending")          # Tasten, die nur etwas anzeigen
 ARTEN = {".": "aus", "d": "schwach", "b": "hell", "h": "blinkt"}
 START, VERBUNDEN, GETRENNT, ABGELEHNT, LEER = "start", "verbunden", "getrennt", "abgelehnt", "leer"
 
@@ -62,6 +69,11 @@ def anfrage(cfg, pfad, daten, warten=2.0):
     return d
 
 
+def minuten(wert):
+    """Minuten aus der Antwort des Trackers, 0 = nie, auch wenn die Angabe fehlt oder unbrauchbar ist"""
+    return float(wert) if isinstance(wert, (int, float)) and not isinstance(wert, bool) and 0 < wert < 1e6 else 0.0
+
+
 class Pult:
     def __init__(self, midi, cfg=None, senden=anfrage):
         self.midi, self.senden = midi, senden
@@ -76,7 +88,12 @@ class Pult:
         self.test_farben, self.test_beginn = [], 0.0
         self.midi_pause = False               # Geraet nicht anfassen, es wird gerade zurueckgesetzt
         self.rev, self.keys = konfig.belegung_laden()
-        self.lampen = "." * 64
+        self.lampen = "." * FELDER
+        self.dim_min = self.off_min = 0.0
+        self.ruhe_seit = time.monotonic()     # letzter Druck oder letzte Aenderung
+        self.letzte = None                    # Lampen, Raum an und Belegung der letzten Antwort
+        self.live = self.learn = False        # der Tracker will Live-Werte; Lernen laeuft: nichts schalten
+        self.live_werte, self.live_da = collections.deque(maxlen=500), threading.Event()
         self.gehalten = {}                    # Stopp-Taste -> seit wann gedrueckt
         self.hinweis = {}                     # Taste -> bis wann sie "nicht ausgefuehrt" zeigt
         self.gezeichnet = {}                  # was das Geraet gerade zeigt
@@ -85,7 +102,7 @@ class Pult:
 
     # ------------------------------------------------------------ Bedienung von aussen
     def start(self):
-        for f in (self._schleife, self._abfragen, self._befehle):
+        for f in (self._schleife, self._abfragen, self._befehle, self._live_senden):
             t = threading.Thread(target=f, daemon=True, name=f.__name__)
             t.start()
             self.faeden.append(t)
@@ -93,6 +110,7 @@ class Pult:
     def stop(self):
         self.ende.set()
         self.wecken.set()
+        self.live_da.set()
         self.auftraege.put(None)
         for t in self.faeden:
             t.join(3)
@@ -115,6 +133,7 @@ class Pult:
         with self.sperre:
             self.rev, self.gezeichnet = "", {}
             self.gehalten.clear()
+            self._aktiv()
         self.wecken.set()
 
     def midi_freigeben(self, frei):
@@ -131,19 +150,44 @@ class Pult:
             return {"zustand": self.zustand, "meldung": self.meldung, "name": self.name, "raum": self.raum, "raum_ok": self.raum_ok,
                     "laeuft": self.laeuft, "geraet": self.midi.port, "geraet_fehler": self.geraet_fehler}
 
+    # ------------------------------------------------------------ Ruhe und Dimmen
+    def _aktiv(self):
+        self.ruhe_seit = time.monotonic()
+
+    def stufe(self):
+        """"" = normal, "gedimmt" oder "aus": so weit sind die Lampen nach langer Ruhe heruntergefahren"""
+        ruhe = (time.monotonic() - self.ruhe_seit) / 60
+        if self.zustand != VERBUNDEN:
+            return ""
+        return "aus" if 0 < self.off_min <= ruhe else "gedimmt" if 0 < self.dim_min <= ruhe else ""
+
     # ------------------------------------------------------------ Tasten
+    def ereignis(self, e):
+        """Alles, was vom MIDI-Geraet kommt: Tasten, Fader und Unbekanntes"""
+        with self.sperre:
+            dunkel = self.stufe() == "aus"
+            self._aktiv()
+            self.test_farben = []                             # wer schon drueckt, soll den echten Stand sehen
+            if self.zustand == VERBUNDEN and (self.live or self.learn):
+                self.live_werte.append(e)
+                self.live_da.set()
+            if "key" in e:
+                if not (dunkel and e["down"]):                # ganz dunkel: der erste Druck weckt nur auf
+                    self.taste(e["key"], e["down"])
+                self.gezeichnet.pop(e["key"], None)           # manche Geraete schalten beim Druecken ihre Lampe selbst um
+
     def taste(self, nr, gedrueckt):
         """Kommt vom MIDI-Geraet. Ohne Verbindung passiert nichts, und es wird auch nichts nachgeholt."""
         with self.sperre:
             if not gedrueckt:
                 self.gehalten.pop(nr, None)
                 return
-            if self.zustand != VERBUNDEN or self.lampen[nr] == ".":
+            if self.zustand != VERBUNDEN or self.learn or self.lampen[nr] == ".":
                 return
             fn = self.keys.get(str(nr), {}).get("fn")
             if fn == "stop":
                 self.gehalten[nr] = time.monotonic()
-            elif fn:
+            elif fn and fn not in MELDER:
                 self._auftrag(nr, False)
 
     def _auftrag(self, nr, gehalten):
@@ -156,8 +200,8 @@ class Pult:
                 return
             lauf, rev, nr, gehalten = a
             with self.sperre:
-                if lauf != self.lauf or rev != self.rev or self.zustand != VERBUNDEN:
-                    continue                                  # inzwischen getrennt oder neu belegt: verfaellt
+                if lauf != self.lauf or rev != self.rev or self.zustand != VERBUNDEN or self.learn:
+                    continue                                  # inzwischen getrennt, neu belegt oder Lernen: verfaellt
                 cfg = self.cfg
             try:
                 r = self.senden(cfg, "/pult/befehl", {"key": nr, "rev": rev, "held": gehalten}, 20.0)
@@ -173,13 +217,63 @@ class Pult:
                     self.hinweis[nr] = time.monotonic() + HINWEIS_S
             self.wecken.set()                                 # Lampen gleich nachziehen
 
+    # ------------------------------------------------------------ Live-Werte und Lernen
+    def _modus(self, d):
+        """live und learn aus einer Antwort des Trackers uebernehmen"""
+        self.live, learn = d.get("live") is True, d.get("learn") is True
+        if learn and not self.learn:
+            self._verwerfen()
+        self.learn = learn
+        if not (self.live or learn):
+            self.live_werte.clear()
+
+    def _live_paket(self):
+        """Die naechsten Ereignisse. Von jedem Fader reicht der letzte Wert."""
+        paket, fader = [], set()
+        for e in reversed(self.live_werte):
+            if e.get("fader") not in fader:
+                paket.append(e)
+            if "fader" in e:
+                fader.add(e["fader"])
+        paket.reverse()
+        self.live_werte.clear()
+        self.live_werte.extend(paket[LIVE_MAX:])
+        return paket[:LIVE_MAX]
+
+    def _live_senden(self):
+        while not self.ende.is_set():
+            self.live_da.wait()
+            self.live_da.clear()
+            while not self.ende.is_set():
+                with self.sperre:
+                    cfg, lauf, paket = self.cfg, self.lauf, self._live_paket()
+                if not paket:
+                    break
+                beginn = time.monotonic()
+                try:
+                    d = self.senden(cfg, "/pult/live", {"events": paket}, 2.0)
+                    with self.sperre:
+                        if lauf == self.lauf and self.zustand == VERBUNDEN:
+                            self._modus(d)
+                except (Abgelehnt, Fehler):                   # nur Anzeige: verwerfen, die Statusabfrage merkt es selbst
+                    pass
+                except Exception:
+                    logging.exception("Live")
+                self.ende.wait(max(0.0, LIVE_S - (time.monotonic() - beginn)))
+
     # ------------------------------------------------------------ Tracker abfragen
     def _getrennt(self, zustand, meldung):
         if zustand != self.zustand:
             logging.info("State: %s %s", zustand, meldung)
+            self._aktiv()
         self.zustand, self.meldung = zustand, meldung
+        self._modus({})
+        self._verwerfen()
+
+    def _verwerfen(self):
+        """Gehaltene und wartende Tastendruecke verwerfen"""
         self.gehalten.clear()
-        while True:                                           # wartende Tastendruecke verwerfen
+        while True:
             try:
                 a = self.auftraege.get_nowait()
             except queue.Empty:
@@ -199,7 +293,10 @@ class Pult:
             self.wecken.clear()
             with self.sperre:
                 cfg, lauf, rev = self.cfg, self.lauf, self.rev
-                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION}
+                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell}
+                if self.midi.port:
+                    da = set(self.midi.felder)
+                    melden["fields"] = "".join("1" if n in da else "0" for n in range(FELDER))
             beginn, pause = time.monotonic(), ABFRAGE_S
             if not cfg["ip"] or not cfg["schluessel"]:
                 with self.sperre:
@@ -234,7 +331,7 @@ class Pult:
 
     def _uebernehmen(self, lauf, d, neu):
         lampen = d.get("lamps")
-        if not isinstance(lampen, str) or len(lampen) != 64 or neu is not None and not isinstance(neu.get("keys"), dict):
+        if not isinstance(lampen, str) or len(lampen) not in (64, FELDER) or neu is not None and not isinstance(neu.get("keys"), dict):
             raise Fehler("Unerwartete Antwort vom Tracker")
         with self.sperre:
             if lauf != self.lauf:
@@ -247,29 +344,38 @@ class Pult:
                     konfig.belegung_speichern(self.rev, self.keys)
                 except OSError as exc:
                     logging.warning("Layout not saved: %s", exc)
+            stand = (lampen, bool(d.get("running")), d.get("rev"))
+            if self.zustand != VERBUNDEN or stand != self.letzte:
+                self._aktiv()
+            self.letzte = stand
+            self.dim_min, self.off_min = minuten(d.get("dim_min")), minuten(d.get("off_min"))
             if self.zustand != VERBUNDEN:
                 logging.info("Connected: %s, room %s", d.get("name"), d.get("room"))
             self.zustand, self.meldung = VERBUNDEN, ""
             self.name, self.raum = str(d.get("name") or ""), str(d.get("room") or "")
             self.raum_ok, self.laeuft = d.get("room_ok") is not False, bool(d.get("running"))
             # Gehoeren Lampen und Belegung nicht zusammen, bleibt es bis zur naechsten Abfrage dunkel
-            self.lampen = lampen if d.get("rev") == self.rev else "." * 64
+            self.lampen = lampen.ljust(FELDER, ".") if d.get("rev") == self.rev else "." * FELDER
+            self._modus(d)
 
     # ------------------------------------------------------------ Geraet und Lampen
     def bild(self):
         """Was das Geraet zeigen soll: {Taste: (Farbe, Art)}"""
+        felder = self.midi.felder
         schritt = int((time.monotonic() - self.test_beginn) / LAMPENTEST_S)
         if schritt < len(self.test_farben):                   # gerade angeschlossen: alle Lampen kurz pruefen
-            return {n: (self.test_farben[schritt], "hell") for n in range(64)}
-        if self.zustand == GETRENNT:
-            return {n: ("red", "blinkt") for n in range(64)}
-        if self.zustand == ABGELEHNT:
-            return {n: ("purple", "blinkt") for n in range(64)}
-        out, jetzt = {n: ("white", "aus") for n in range(64)}, time.monotonic()
+            return {n: (self.test_farben[schritt], "hell") for n in felder}
+        out, jetzt = {n: ("white", "aus") for n in felder}, time.monotonic()
+        if self.zustand in (GETRENNT, ABGELEHNT):             # nach langer Zeit nur noch eine Taste, das schont die Lampen
+            blinkt = felder[:1] if jetzt - self.ruhe_seit >= FEHLER_RUHE_S else felder
+            return {**out, **{n: ("red" if self.zustand == GETRENNT else "purple", "blinkt") for n in blinkt}}
         if self.zustand != VERBUNDEN:
             return out
-        for n in range(64):
+        stufe, dimmbar = self.stufe(), self.midi.dimmbar
+        for n in felder:
             e, art = self.keys.get(str(n)), ARTEN.get(self.lampen[n], "aus")
+            if stufe and e and not (e.get("fn") in MELDER and art == "blinkt"):          # Meldungen blinken immer hell
+                art = "aus" if stufe == "aus" else "gedimmt" if n in dimmbar and art != "aus" else art
             if e and art != "aus":
                 out[n] = (str(e.get("color") or "white"), art)
                 if n in self.gehalten:                        # Stopp wird gehalten
@@ -287,10 +393,8 @@ class Pult:
                     if jetzt >= naechste:
                         naechste = jetzt + 0.5
                         self._geraet_pruefen()
-                    for nr, gedrueckt in self.midi.tasten():
-                        self.test_farben = []                 # wer schon drueckt, soll den echten Stand sehen
-                        self.taste(nr, gedrueckt)
-                        self.gezeichnet.pop(nr, None)         # manche Geraete schalten beim Druecken ihre Lampe selbst um
+                    for e in self.midi.ereignisse():
+                        self.ereignis(e)
                     for nr, seit in list(self.gehalten.items()):
                         if jetzt - seit >= HALTEN_S:
                             del self.gehalten[nr]
@@ -311,7 +415,7 @@ class Pult:
                     self.gezeichnet = {}
         with self.sperre:
             try:
-                for n in range(64):
+                for n in self.midi.felder:
                     self.midi.lampe(n, "white", "aus")
                 self.midi.schliessen()
             except Exception:
@@ -329,6 +433,7 @@ class Pult:
             if self.midi.oeffnen(self.cfg["midi"]):
                 logging.info("Device: %s", self.midi.port)
                 self.geraet_zuletzt = self.midi.port
+                self._aktiv()
                 self.test_farben, self.test_beginn = list(getattr(self.midi, "testfarben", ())), time.monotonic()
             self.geraet_fehler = ""
         except OSError as exc:

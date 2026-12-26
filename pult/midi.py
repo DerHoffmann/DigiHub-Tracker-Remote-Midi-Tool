@@ -58,16 +58,36 @@ class Midi:
         self._auf_in, self._auf_out, self.port, self.profil = m_in, m_out, name, profil
         return True
 
-    def tasten(self):
-        """Seit dem letzten Aufruf gedrueckte und losgelassene Tasten: [(Taste, gedrueckt)]"""
+    @property
+    def modell(self):
+        return self.profil.NAME if self.profil else ""
+
+    @property
+    def felder(self):
+        """Felder, die es an diesem Geraet gibt, aufsteigend"""
+        return sorted(self.profil.TASTEN.values()) if self.profil else []
+
+    @property
+    def dimmbar(self):
+        """Felder, deren Lampe die Art "gedimmt" kennt"""
+        return getattr(self.profil, "DIMMBAR", ())
+
+    def ereignisse(self):
+        """Alles seit dem letzten Aufruf: [{"midi": [...]}], bei Tasten mit "key" und "down", bei Fadern mit "fader" und "value"."""
         out = []
         while self._auf_in:
             m = self._auf_in.get_message()
             if not m:
                 break
-            t = self.profil.taste(m[0])
+            roh = list(m[0])
+            if not roh or roh[0] >= 0xF0:           # SysEx, Takt und Aehnliches
+                continue
+            e, t, f = {"midi": roh[:3]}, self.profil.taste(roh), getattr(self.profil, "FADER", {}).get(tuple(roh[:2]))
             if t:
-                out.append(t)
+                e.update(key=t[0], down=t[1])
+            elif f is not None and len(roh) > 2:
+                e.update(fader=f, value=roh[2])
+            out.append(e)
         return out
 
     @property
