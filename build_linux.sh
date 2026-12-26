@@ -2,17 +2,17 @@
 # Baut die Linux-Pakete (Debian, Ubuntu, WSL Debian, Raspberry Pi OS):   bash build_linux.sh
 #
 # Ergebnis in dist-linux/:
-#   DigiHub-Pult_<Version>_linux_<Prozessor>.tar.gz   fertiges Programm, nur fuer diesen Prozessor
-#   DigiHub-Pult_<Version>_linux_quelltext.tar.gz     laeuft ueberall, auch auf dem Raspberry Pi
+#   DigiHub-Tracker-Remote-Midi-Tool_<Version>_linux_<Prozessor>.tar.gz   fertiges Programm, nur fuer diesen Prozessor
+#   DigiHub-Tracker-Remote-Midi-Tool_<Version>_linux_quelltext.tar.gz     laeuft ueberall, auch auf dem Raspberry Pi
 # Einrichten: Paket entpacken, dann  sudo sh install.sh pult.json
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 export PYTHONDONTWRITEBYTECODE=1
-OUT="$PWD/dist-linux" NAME=DigiHub-Pult ARCH=$(uname -m)
+OUT="$PWD/dist-linux" NAME=DigiHub-Tracker-Remote-Midi-Tool ARCH=$(uname -m)
 WORK=$(mktemp -d)                      # ausserhalb des Projekts: auf Windows-Laufwerken gehen Dateirechte verloren
 trap 'rm -rf "$WORK"' EXIT
 VERSION=$(python3 -c "import pult; print(pult.PULT_VERSION)")
-echo "DigiHub Pult $VERSION fuer Linux ($ARCH)"
+echo "DigiHub-Tracker-Remote-Midi-Tool $VERSION fuer Linux ($ARCH)"
 
 echo "[1/4] Pakete pruefen..."
 need=()

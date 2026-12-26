@@ -36,8 +36,28 @@ jobs:
         run: |
           $env:DIGIHUB_PULT_ORDNER = "$env:RUNNER_TEMP\pult"
           '{"ip": "127.0.0.1", "port": 8100, "schluessel": "test"}' | Set-Content "$env:RUNNER_TEMP\probe.json"
-          Start-Process dist\DigiHub-Pult.exe -ArgumentList "--import", "$env:RUNNER_TEMP\probe.json" -Wait
+          Start-Process dist\DigiHub-Tracker-Remote-Midi-Tool.exe -ArgumentList "--import", "$env:RUNNER_TEMP\probe.json" -Wait
           if (-not (Test-Path "$env:DIGIHUB_PULT_ORDNER\einstellungen.json")) { throw "Die exe hat nichts gespeichert" }
+      - name: Update von 1.1.0 (hiess noch DigiHub Pult) und Deinstallation ausprobieren
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          function Setup($datei, $mehr) { Start-Process $datei -ArgumentList (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") + $mehr) -Wait }
+          function Pruefe($was, $ok) { "$was -> $ok"; if (-not $ok) { throw $was } }
+          $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"; $app = "$env:LOCALAPPDATA\Programs\DigiHub-Pult"
+          $neu = "$app\DigiHub-Tracker-Remote-Midi-Tool.exe"; $menue = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
+          gh release download v1.1.0 -R $env:GITHUB_REPOSITORY -p "*Setup*" -D alt
+          Setup (Get-Item alt\*.exe).FullName "/TASKS=autostart"
+          Pruefe "1.1.0 installiert" (Test-Path "$app\DigiHub-Pult.exe")
+          Setup (Get-Item dist\*_Setup_*.exe).FullName "/TASKS="
+          Pruefe "neue exe da" (Test-Path $neu)
+          Pruefe "alte exe weg" (-not (Test-Path "$app\DigiHub-Pult.exe"))
+          Pruefe "Startmenue umbenannt" ((Test-Path "$menue\DigiHub-Tracker-Remote-Midi-Tool.lnk") -and -not (Test-Path "$menue\DigiHub Pult.lnk"))
+          Pruefe "Autostart zeigt auf die neue exe" ((Get-ItemProperty $run).DigiHubPult -eq "`"$neu`" --minimiert")
+          Setup "$app\unins000.exe" @()
+          Start-Sleep 3
+          Pruefe "deinstalliert" (-not (Test-Path $neu) -and -not (Get-ItemProperty $run).DigiHubPult)
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -84,4 +104,4 @@ jobs:
       - name: Version pruefen
         run: test "$TAG" = "v$(python3 -c 'import pult; print(pult.PULT_VERSION)')"
       - name: Entwurf anlegen
-        run: gh release create "$TAG" pakete/* --draft --verify-tag --title "DigiHub Pult $TAG" --generate-notes
+        run: gh release create "$TAG" pakete/* --draft --verify-tag --title "DigiHub-Tracker-Remote-Midi-Tool $TAG" --generate-notes

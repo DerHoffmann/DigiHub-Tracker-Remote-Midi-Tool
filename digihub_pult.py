@@ -1,6 +1,6 @@
-"""DigiHub Pult: verbindet ein MIDI-Pult mit dem DigiHub Tracker.
+"""DigiHub-Tracker-Remote-Midi-Tool: verbindet ein MIDI-Pult mit dem DigiHub Tracker.
 
-Windows:       DigiHub-Pult.exe (Fenster, laeuft neben der Uhr weiter);  --minimiert startet ohne Fenster
+Windows:       DigiHub-Tracker-Remote-Midi-Tool.exe (Fenster, laeuft neben der Uhr weiter);  --minimiert startet ohne Fenster
 Linux, Raspberry Pi:  digihub-pult --dienst (ohne Fenster, siehe linux/install.sh)
 Einrichten ohne Fenster:  --import pult.json   oder   --ip 192.168.1.10 --port 8100 (Schluessel wird abgefragt)"""
 
@@ -33,7 +33,7 @@ def midi_oeffnen():
 
 
 def main():
-    p = argparse.ArgumentParser(prog="digihub_pult", description="DigiHub Pult")
+    p = argparse.ArgumentParser(prog="digihub_pult", description="DigiHub-Tracker-Remote-Midi-Tool")
     p.add_argument("--version", action="version", version=PULT_VERSION)
     p.add_argument("--dienst", action="store_true", help="ohne Fenster laufen (Linux, Raspberry Pi)")
     p.add_argument("--minimiert", action="store_true", help="Windows: nur neben der Uhr starten")
@@ -57,7 +57,7 @@ def main():
         return
     if a.dienst or not konfig.WINDOWS:
         if not konfig.einzeln():
-            sys.exit("DigiHub Pult laeuft schon.")
+            sys.exit("DigiHub-Tracker-Remote-Midi-Tool laeuft schon.")
         protokoll(False)                                    # der Dienst schreibt ins Journal
         pult, halt = Pult(midi_oeffnen()), threading.Event()
         for s in (signal.SIGINT, signal.SIGTERM):

@@ -1,4 +1,4 @@
-# Schnittstelle zwischen DigiHub Pult und DigiHub Tracker
+# Schnittstelle zwischen DigiHub-Tracker-Remote-Midi-Tool und DigiHub Tracker
 
 Das Pult fragt, der Tracker antwortet. Alle Anfragen sind `POST` mit JSON auf dem Port der API-Steuerung. Der Schlüssel steht im Header `X-Pult-Key`, nie in der Adresse. Der Raum ergibt sich im Tracker nur aus dem Schlüssel.
 

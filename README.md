@@ -1,4 +1,4 @@
-# DigiHub Pult
+# DigiHub-Tracker-Remote-Midi-Tool
 
 Eigenständige Software: verbindet ein MIDI-Pult im Raum mit dem DigiHub Tracker. Was die Tasten machen, wird zentral im Tracker eingestellt. Am besten passt das Akai APC mini mk2, 14 weitere Geräte stehen in [midi_pulte/LIESMICH.md](midi_pulte/LIESMICH.md).
 
@@ -6,7 +6,7 @@ Eigenständige Software: verbindet ein MIDI-Pult im Raum mit dem DigiHub Tracker
 
 ## Windows
 
-`DigiHub-Pult_Setup_<Version>.exe` ausführen (keine Administratorrechte nötig) oder `DigiHub-Pult.exe` direkt starten.
+`DigiHub-Tracker-Remote-Midi-Tool_Setup_<Version>.exe` ausführen (keine Administratorrechte nötig) oder `DigiHub-Tracker-Remote-Midi-Tool.exe` direkt starten.
 
 1. Im Tracker ein Pult anlegen und `pult.json` herunterladen.
 2. Im Fenster **pult.json öffnen** wählen. Oder IP-Adresse, API-Port und Schlüssel eintragen und **Verbinden** drücken.
@@ -18,9 +18,9 @@ Eigenständige Software: verbindet ein MIDI-Pult im Raum mit dem DigiHub Tracker
 - **Belegung neu laden** holt die Belegung noch einmal und setzt alle Lampen neu. Nach einer Änderung im Tracker ist das nicht nötig, sie kommt in etwa einer Sekunde von selbst an.
 - **USB zurücksetzen** startet das MIDI-Pult neu, wie aus- und wieder einstecken. Windows fragt dafür nach Administratorrechten.
 
-Das Programm läuft nur einmal. Ein zweiter Start zeigt das vorhandene Fenster und meldet „DigiHub Pult läuft schon“.
+Das Programm läuft nur einmal. Ein zweiter Start zeigt das vorhandene Fenster und meldet „DigiHub-Tracker-Remote-Midi-Tool läuft schon“.
 
-Schließen legt das Fenster neben die Uhr. Beenden: Rechtsklick auf das Symbol. Einstellungen und Protokoll liegen in `%LOCALAPPDATA%\DigiHubPult`, der Schlüssel ist dort verschlüsselt.
+Schließen legt das Fenster neben die Uhr. Beenden: Rechtsklick auf das Symbol. Einstellungen und Protokoll liegen in `%LOCALAPPDATA%\DigiHubPult` (bis Version 1.1.0 hieß das Programm „DigiHub Pult“), der Schlüssel ist dort verschlüsselt.
 
 ## Raspberry Pi und Linux
 
@@ -31,8 +31,8 @@ Läuft ohne Fenster als Dienst. Pakete:
 - alles andere, zum Beispiel ein 32-Bit-System: `..._linux_quelltext.tar.gz`
 
 ```
-tar xzf DigiHub-Pult_1.1.0_linux_quelltext.tar.gz
-cd DigiHub-Pult_1.1.0
+tar xzf DigiHub-Tracker-Remote-Midi-Tool_1.2.0_linux_quelltext.tar.gz
+cd DigiHub-Tracker-Remote-Midi-Tool_1.2.0
 sudo sh install.sh pult.json
 ```
 
@@ -61,7 +61,7 @@ Pulte ohne dimmbare Lampen lassen verfügbare Tasten dunkel. Stopp muss 1 Sekund
 
 | Befehl | Ergebnis |
 |---|---|
-| `build.bat` | `dist\DigiHub-Pult.exe` und `dist\DigiHub-Pult_Setup_<Version>.exe` (Python 3.12, Inno Setup 6) |
+| `build.bat` | `dist\DigiHub-Tracker-Remote-Midi-Tool.exe` und `dist\DigiHub-Tracker-Remote-Midi-Tool_Setup_<Version>.exe` (Python 3.12, Inno Setup 6) |
 | `bash build_linux.sh` | zwei Pakete in `dist-linux/` |
 | `python tests/test_pult.py` | Tests, ohne MIDI-Gerät und ohne Tracker |
 

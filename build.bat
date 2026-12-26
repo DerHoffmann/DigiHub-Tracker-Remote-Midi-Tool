@@ -1,6 +1,6 @@
 @echo off
 setlocal
-REM Baut dist\DigiHub-Pult.exe (laeuft ohne Installation) und das Setup dist\DigiHub-Pult_Setup_<Version>.exe
+REM Baut dist\DigiHub-Tracker-Remote-Midi-Tool.exe (laeuft ohne Installation) und das Setup dist\DigiHub-Tracker-Remote-Midi-Tool_Setup_<Version>.exe
 REM Einmalig noetig: Python 3.12 (winget install Python.Python.3.12) und fuer das Setup Inno Setup 6
 REM Aufruf ohne Pause am Ende: build.bat /q
 cd /d "%~dp0"
@@ -21,10 +21,10 @@ if errorlevel 1 goto :error
 for /f %%v in ('call "%PY%" -c "import pult; print(pult.PULT_VERSION)"') do set "VERSION=%%v"
 if not defined VERSION goto :error
 
-echo [3/4] DigiHub-Pult.exe %VERSION% bauen...
-"%PY%" -m PyInstaller --noconfirm --clean --onefile --windowed --name DigiHub-Pult --icon "%~dp0pult\pult.ico" --paths "%~dp0." --specpath build --workpath build --collect-submodules midi_pulte --hidden-import pystray._win32 --add-data "%~dp0pult\fenster.html;." --add-data "%~dp0pult\pult.ico;." digihub_pult.py
+echo [3/4] DigiHub-Tracker-Remote-Midi-Tool.exe %VERSION% bauen...
+"%PY%" -m PyInstaller --noconfirm --clean --onefile --windowed --name DigiHub-Tracker-Remote-Midi-Tool --icon "%~dp0pult\pult.ico" --paths "%~dp0." --specpath build --workpath build --collect-submodules midi_pulte --hidden-import pystray._win32 --add-data "%~dp0pult\fenster.html;." --add-data "%~dp0pult\pult.ico;." digihub_pult.py
 if errorlevel 1 (
-    echo Laeuft DigiHub-Pult.exe noch? Rechtsklick auf das Symbol neben der Uhr, dann Beenden.
+    echo Laeuft DigiHub-Tracker-Remote-Midi-Tool.exe noch? Rechtsklick auf das Symbol neben der Uhr, dann Beenden.
     goto :error
 )
 
@@ -37,10 +37,10 @@ if not defined ISCC (
 )
 "%ISCC%" /Qp /DAppVersion=%VERSION% setup.iss
 if errorlevel 1 goto :error
-echo Setup: %~dp0dist\DigiHub-Pult_Setup_%VERSION%.exe
+echo Setup: %~dp0dist\DigiHub-Tracker-Remote-Midi-Tool_Setup_%VERSION%.exe
 
 :done
-echo Fertig: %~dp0dist\DigiHub-Pult.exe
+echo Fertig: %~dp0dist\DigiHub-Tracker-Remote-Midi-Tool.exe
 if /i not "%~1"=="/q" pause
 exit /b 0
 

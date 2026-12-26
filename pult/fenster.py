@@ -159,7 +159,7 @@ def zeigen(pult, minimiert=False):
     b = Bruecke(pult)
     with open(ressource("fenster.html"), encoding="utf-8") as f:
         seite = f.read()
-    w = webview.create_window("DigiHub Pult", html=seite, js_api=b, width=460, height=745, min_size=(400, 560), hidden=minimiert, background_color="#0E1218")
+    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=745, min_size=(400, 560), hidden=minimiert, background_color="#0E1218")
     b._fenster = w
 
     def oeffnen(*_):
@@ -183,7 +183,7 @@ def zeigen(pult, minimiert=False):
         threading.Thread(target=w.hide, daemon=True).start()          # nicht aus dem Fenster-Ereignis heraus
         return False
     w.events.closing += schliessen
-    icon = pystray.Icon("DigiHubPult", Image.open(ressource("pult.ico")), "DigiHub Pult", pystray.Menu(
+    icon = pystray.Icon("DigiHubPult", Image.open(ressource("pult.ico")), "DigiHub-Tracker-Remote-Midi-Tool", pystray.Menu(
         pystray.MenuItem("Öffnen" if de else "Open", oeffnen, default=True), pystray.MenuItem("Beenden" if de else "Quit", beenden)))
     threading.Thread(target=icon.run, daemon=True).start()
     threading.Thread(target=_auf_zweiten_start_warten, args=(zweiter_start,), daemon=True).start()

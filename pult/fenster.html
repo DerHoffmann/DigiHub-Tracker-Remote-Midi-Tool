@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><title>DigiHub Pult</title>
+<html lang="de"><head><meta charset="utf-8"><title>DigiHub-Tracker-Remote-Midi-Tool</title>
 <style>
 :root{--bg:#0E1218;--panel:#161B22;--line:#2B3440;--txt:#E6EAF0;--mut:#9AA6B5;--acc:#38BDF8;--ok:#34D399;--bad:#F87171;--warn:#FBBF24;--pur:#A78BFA}
 *{box-sizing:border-box} body{margin:0;padding:18px;background:var(--bg);color:var(--txt);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
@@ -14,7 +14,7 @@ button{padding:11px 14px;border-radius:9px;border:1px solid var(--line);backgrou
 #fehler{min-height:20px;margin-top:10px;color:var(--bad)} .hilfe{margin-top:10px} .hilfe button{font-weight:500} button:disabled{opacity:.55;cursor:default}
 .fuss{margin-top:8px;color:var(--mut);font-size:12px}
 </style></head><body>
-<h1>DigiHub Pult</h1>
+<h1>DigiHub-Tracker-Remote-Midi-Tool</h1>
 <div id="stand" role="status"><b id="s1">…</b><span id="s2"></span><div><span id="s3"></span></div></div>
 <form id="form">
   <div class="zwei"><label><span data-t="ip"></span><input id="ip" autocomplete="off" spellcheck="false" placeholder="192.168.1.10"></label>
@@ -29,13 +29,13 @@ button{padding:11px 14px;border-radius:9px;border:1px solid var(--line);backgrou
 <div class="fuss" id="fuss"></div>
 <script>
 const $ = i => document.getElementById(i);
-const DE = {ip: "IP-Adresse des Trackers", port: "API-Port", key: "Schlüssel", midi: "MIDI-Pult", auto: "Mit Windows starten", an: "an", aus: "aus", datei: "pult.json öffnen", neu: "Belegung neu laden", usb: "USB zurücksetzen", ok_neu: "Belegung und Lampen werden neu geladen.", ok_usb: "USB zurückgesetzt, das Pult verbindet sich neu.", usb_los: "Windows fragt gleich nach Administratorrechten …", schon: "DigiHub Pult läuft schon. Es kann nur einmal gestartet werden.",
+const DE = {ip: "IP-Adresse des Trackers", port: "API-Port", key: "Schlüssel", midi: "MIDI-Pult", auto: "Mit Windows starten", an: "an", aus: "aus", datei: "pult.json öffnen", neu: "Belegung neu laden", usb: "USB zurücksetzen", ok_neu: "Belegung und Lampen werden neu geladen.", ok_usb: "USB zurückgesetzt, das Pult verbindet sich neu.", usb_los: "Windows fragt gleich nach Administratorrechten …", schon: "DigiHub-Tracker-Remote-Midi-Tool läuft schon. Es kann nur einmal gestartet werden.",
   e_usb_fehlt: "Kein bekanntes MIDI-Pult am USB gefunden. Bitte das Kabel prüfen.", e_usb_nein: "Abgebrochen: Ohne Administratorrechte geht es nicht. Ausstecken und wieder einstecken hilft genauso.", e_usb_fehler: "Windows konnte das Gerät nicht zurücksetzen. Bitte ausstecken und wieder einstecken.", go: "Verbinden",
   da: "gespeichert, zum Ändern neu eingeben", selbst: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
   fuss: "Schließen legt das Fenster neben die Uhr. Beenden: Rechtsklick auf das Symbol.", raum: "Raum", laeuft: "läuft", steht: "gestoppt", raumweg: "Den Raum gibt es im Tracker nicht mehr.", kein: "Kein MIDI-Pult eingesteckt", belegt: "Das MIDI-Pult ist belegt. Benutzt es ein anderes Programm?",
   start: "Verbinde …", leer: "Noch nicht eingerichtet", leer2: "IP, Port und Schlüssel eintragen oder pult.json öffnen.", verbunden: "Verbunden", getrennt: "Keine Verbindung zum Tracker", abgelehnt: "Schlüssel abgelehnt oder Pult gesperrt", abgelehnt2: "Neuer Versuch jede Minute oder mit „Verbinden“.",
   e_ip: "Bitte die IP-Adresse des Trackers eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Die Einstellungen konnten nicht gespeichert werden.", e_autostart: "Der Autostart konnte nicht geändert werden.", e_datei: "Das ist keine pult.json aus dem Tracker.", ok_datei: "Übernommen. Lösche pult.json jetzt, der Schlüssel steht lesbar darin."};
-const EN = {ip: "Tracker IP address", port: "API port", key: "Key", midi: "MIDI desk", auto: "Start with Windows", an: "on", aus: "off", datei: "Open pult.json", neu: "Reload layout", usb: "Reset USB", ok_neu: "Reloading layout and lights.", ok_usb: "USB reset, the desk is reconnecting.", usb_los: "Windows will ask for administrator rights …", schon: "DigiHub Pult is already running. It can only run once.",
+const EN = {ip: "Tracker IP address", port: "API port", key: "Key", midi: "MIDI desk", auto: "Start with Windows", an: "on", aus: "off", datei: "Open pult.json", neu: "Reload layout", usb: "Reset USB", ok_neu: "Reloading layout and lights.", ok_usb: "USB reset, the desk is reconnecting.", usb_los: "Windows will ask for administrator rights …", schon: "DigiHub-Tracker-Remote-Midi-Tool is already running. It can only run once.",
   e_usb_fehlt: "No known MIDI desk found on USB. Please check the cable.", e_usb_nein: "Cancelled: this needs administrator rights. Unplugging and plugging in again works just as well.", e_usb_fehler: "Windows could not reset the device. Please unplug it and plug it in again.", go: "Connect",
   da: "saved, type to replace", selbst: "Detect automatically", nicht: "not supported", weg: "not plugged in",
   fuss: "Closing moves the window next to the clock. Quit: right-click the icon.", raum: "Room", laeuft: "running", steht: "stopped", raumweg: "The room no longer exists in the tracker.", kein: "No MIDI desk plugged in", belegt: "The MIDI desk is busy. Is another program using it?",

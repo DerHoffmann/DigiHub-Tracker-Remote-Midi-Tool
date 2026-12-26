@@ -1,5 +1,5 @@
 [Unit]
-Description=DigiHub Pult (MIDI-Pult fuer den DigiHub Tracker)
+Description=DigiHub-Tracker-Remote-Midi-Tool (MIDI-Pult fuer den DigiHub Tracker)
 After=network-online.target sound.target
 Wants=network-online.target
 

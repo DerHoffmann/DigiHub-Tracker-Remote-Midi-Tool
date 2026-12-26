@@ -1,5 +1,5 @@
 #!/bin/sh
-# DigiHub Pult als Dienst einrichten (Raspberry Pi OS, Debian, Ubuntu).
+# DigiHub-Tracker-Remote-Midi-Tool als Dienst einrichten (Raspberry Pi OS, Debian, Ubuntu).
 #   sudo sh install.sh pult.json     einrichten
 #   sudo sh install.sh               aktualisieren, Einstellungen bleiben
 #   sudo sh install.sh --entfernen   Dienst und Programm entfernen
@@ -25,8 +25,8 @@ id digihub-pult >/dev/null 2>&1 || useradd --system --no-create-home --shell /us
 systemctl stop digihub-pult 2>/dev/null || true
 rm -rf "$ZIEL"
 mkdir -p "$ZIEL"
-if [ -f "$HIER/DigiHub-Pult" ]; then                      # fertiges Programm (passt nur zum Prozessor, fuer den es gebaut ist)
-    cp "$HIER/DigiHub-Pult" "$ZIEL/digihub-pult"
+if [ -f "$HIER/DigiHub-Tracker-Remote-Midi-Tool" ]; then                      # fertiges Programm (passt nur zum Prozessor, fuer den es gebaut ist)
+    cp "$HIER/DigiHub-Tracker-Remote-Midi-Tool" "$ZIEL/digihub-pult"
 else                                                      # Quelltext-Paket: laeuft auf jedem Prozessor, braucht python3-rtmidi
     apt-get install -y -q python3 python3-rtmidi
     cp "$HIER/digihub_pult.py" "$ZIEL/"
