@@ -17,6 +17,7 @@ HALTEN_S = 1.0             # so lange muss Stopp gehalten werden
 PAUSE_S = 60.0             # Pause, wenn der Tracker den Schluessel ablehnt
 AUSFALL = 2                # so viele Abfragen muessen scheitern, bis die Verbindung als weg gilt
 BLINKEN_S = 0.25           # Takt fuer Geraete, die nicht selbst blinken koennen
+LAMPENTEST_S = 0.4         # so lange zeigt der Lampentest jede Farbe
 HINWEIS_S = 0.8            # so lange zeigt eine Taste, dass ein Befehl nicht ausgefuehrt wurde
 
 ARTEN = {".": "aus", "d": "schwach", "b": "hell", "h": "blinkt"}
@@ -72,6 +73,7 @@ class Pult:
         self.name = self.raum = ""
         self.raum_ok, self.laeuft = True, False
         self.geraet_fehler, self.geraet_zuletzt = "", ""
+        self.test_farben, self.test_beginn = [], 0.0
         self.midi_pause = False               # Geraet nicht anfassen, es wird gerade zurueckgesetzt
         self.rev, self.keys = konfig.belegung_laden()
         self.lampen = "." * 64
@@ -256,6 +258,9 @@ class Pult:
     # ------------------------------------------------------------ Geraet und Lampen
     def bild(self):
         """Was das Geraet zeigen soll: {Taste: (Farbe, Art)}"""
+        schritt = int((time.monotonic() - self.test_beginn) / LAMPENTEST_S)
+        if schritt < len(self.test_farben):                   # gerade angeschlossen: alle Lampen kurz pruefen
+            return {n: (self.test_farben[schritt], "hell") for n in range(64)}
         if self.zustand == GETRENNT:
             return {n: ("red", "blinkt") for n in range(64)}
         if self.zustand == ABGELEHNT:
@@ -283,6 +288,7 @@ class Pult:
                         naechste = jetzt + 0.5
                         self._geraet_pruefen()
                     for nr, gedrueckt in self.midi.tasten():
+                        self.test_farben = []                 # wer schon drueckt, soll den echten Stand sehen
                         self.taste(nr, gedrueckt)
                         self.gezeichnet.pop(nr, None)         # manche Geraete schalten beim Druecken ihre Lampe selbst um
                     for nr, seit in list(self.gehalten.items()):
@@ -323,6 +329,7 @@ class Pult:
             if self.midi.oeffnen(self.cfg["midi"]):
                 logging.info("Device: %s", self.midi.port)
                 self.geraet_zuletzt = self.midi.port
+                self.test_farben, self.test_beginn = list(getattr(self.midi, "testfarben", ())), time.monotonic()
             self.geraet_fehler = ""
         except OSError as exc:
             self.geraet_fehler = str(exc)

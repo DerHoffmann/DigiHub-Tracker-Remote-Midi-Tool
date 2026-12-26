@@ -75,6 +75,14 @@ class Midi:
         """Das Geraet kann nicht blinken: Dann schaltet das Programm die Lampe an und aus."""
         return getattr(self.profil, "SELBST_BLINKEN", False)
 
+    @property
+    def testfarben(self):
+        """Farben fuer den Lampentest nach dem Anschliessen. Was auf dem Geraet gleich aussieht, kommt nur einmal vor."""
+        bilder = {}
+        for farbe in ("red", "green", "blue", "white") if self.profil else ():
+            bilder.setdefault(repr(self.profil.lampe(0, farbe, "hell")), farbe)
+        return list(bilder.values())
+
     def lampe(self, taste, farbe, art):
         if self._auf_out:
             for m in self.profil.lampe(taste, farbe, art):

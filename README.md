@@ -56,6 +56,8 @@ On Linux the key is stored unencrypted in a file that only the service can read.
 | one button blinks red briefly | command was not carried out |
 | off | not assigned, or the scene/zone no longer exists |
 
+**Light test:** when a desk is plugged in or the program starts, all buttons light up briefly in red, green, blue and white, so you can see that every light works. Desks with fewer colours only show the ones they have. Pressing a button ends the test early, and the button works as usual.
+
 Desks without dimmable lights leave available buttons off. Stop must be held for 1 second.
 
 ## Building

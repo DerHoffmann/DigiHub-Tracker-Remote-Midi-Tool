@@ -159,6 +159,24 @@ class Programm(unittest.TestCase):
         self.m.neu.append((1, False))
         self.assertTrue(bis(lambda: self.m.led.get(1) == ("red", "hell"), 1))
 
+    def test_lampentest_beim_anschliessen(self):
+        gesehen = []
+        self.m.testfarben = ["red", "green", "blue", "white"]
+        self.m.lampe = lambda n, farbe, art: (self.m.led.__setitem__(n, (farbe, art)), n == 63 and gesehen.append((farbe, art)))
+        self.m.steckt = False
+        self.assertTrue(bis(lambda: not self.m.port))
+        self.m.steckt = True
+        self.assertTrue(bis(lambda: ("white", "aus") in gesehen))
+        self.assertEqual(gesehen, [(f, "hell") for f in self.m.testfarben] + [("white", "aus")])
+        self.assertTrue(bis(lambda: self.m.led[0] == ("green", "schwach") and self.m.led[1] == ("red", "hell"), 1))
+        self.assertEqual(self.t.befehle, [])
+        self.p.midi_freigeben(True)                               # noch einmal, jetzt mit Tastendruck mittendrin
+        self.p.midi_freigeben(False)
+        self.assertTrue(bis(lambda: self.m.led[0] == ("red", "hell")))
+        self.m.neu.append((0, True))
+        self.assertTrue(bis(lambda: self.m.led[0] == ("green", "schwach"), 0.3))
+        self.assertTrue(bis(lambda: self.t.befehle == [(0, "a", False)]))
+
     def test_neu_laden_und_geraet_freigeben(self):
         self.m.led.clear()
         self.p.neu_laden()
@@ -274,6 +292,15 @@ class MidiPulte(unittest.TestCase):
         innen = m[1:-1] if m[0] == 0xF0 else m[1:]
         self.assertTrue(all(0 <= b <= 127 for b in innen), m)
         self.assertTrue(m[-1] == 0xF7 if m[0] == 0xF0 else len(m) == (2 if m[0] & 0xF0 == 0xC0 else 3), m)
+
+    def test_farben_fuer_den_lampentest(self):
+        m, farben = Midi.__new__(Midi), {}
+        for m.profil in PULTE:
+            farben[m.profil.__name__.split(".")[-1]] = m.testfarben
+        self.assertEqual(farben["apc_mini_mk2"], ["red", "green", "blue", "white"])
+        self.assertEqual(farben["launchpad_x"], ["red", "green", "blue", "white"])
+        self.assertEqual(farben["apc40"], ["red", "green", "white"])                 # kein Blau, Weiss wird Gelb
+        self.assertEqual(farben["nanokontrol2"], ["red"])                            # einfarbig: einmal alles an
 
     def test_falsche_anschluesse(self):
         for name in ("MIDIIN2 (APC mini mk2)", "APC mini mk2:APC mini mk2 APC mini mk2 Notes", "APC mini", "APC Key 25 mk2", "LPX MIDI",
