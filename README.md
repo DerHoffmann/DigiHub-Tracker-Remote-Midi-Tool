@@ -17,7 +17,7 @@ Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rig
 - **Reload layout** fetches the layout again and sets all lights again. You don't need it after a change in the tracker, changes arrive on their own within about a second.
 - **Reset USB** restarts the MIDI desk, like unplugging it and plugging it in again. Windows asks for administrator rights.
 
-**Updates:** the program asks GitHub for the latest release after starting and then every 6 hours. If there is a new version, Windows shows a notification and the window offers a button to update. Nothing is installed without pressing it, because the desk is disconnected for a few seconds. The download is verified with the checksum from GitHub. Versions before 1.6.0 have to be updated once with the setup. On Linux, update with the new package as described below.
+**Updates:** the program asks GitHub for the latest release after starting and then every 6 hours. If there is a new version, Windows shows a notification and the window offers a button to update. Nothing is installed without pressing it, because the desk is disconnected for a few seconds. The download is verified with the checksum from GitHub. Versions before 1.6.0 have to be updated once with the setup. On Linux, update with `sudo digihub-midi`.
 
 The program runs only once. Starting it a second time shows the existing window and says that it is already running.
 
@@ -25,24 +25,30 @@ Closing the window keeps the program running next to the clock. A Windows notifi
 
 ## Raspberry Pi and Linux
 
-Runs as a service without a window. Packages:
+Runs as a service without a window. Everything is done in the terminal, also over SSH. Two commands:
+
+```
+curl -fsSLO https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest/download/install.sh
+sudo sh install.sh
+```
+
+The script downloads the right package for your device, checks it and installs it. Then it asks step by step for IP address, port, key and MIDI desk, and tests the connection to the tracker. Finally it turns on the service, which starts by itself after every boot.
+
+| Command | What it does |
+|---|---|
+| `sudo digihub-midi` | menu: change settings, status, autostart, update |
+| `sudo digihub-midi --update` | install the latest version, settings are kept |
+| `sudo digihub-midi --remove` | remove service and program |
+| `sudo systemctl restart digihub-pult` | reconnect |
+| `journalctl -u digihub-pult -f` | log |
+
+**Without questions**, for example for several devices: `sudo sh install.sh pult.json`. `pult.json` is the file with IP, port and key that the tracker offers for download. Delete it afterwards, it contains the key in plain text.
+
+**Without internet on the device:** download a package on another PC, copy it over, unpack it and run `sudo sh install.sh` inside.
 
 - Raspberry Pi with a 64-bit system: `..._linux_aarch64.tar.gz`
 - Linux PC: `..._linux_x86_64.tar.gz`
 - anything else, for example a 32-bit system: `..._linux_source.tar.gz` (Python files instead of a ready-made program)
-
-```
-tar xzf DigiHub-Tracker-Remote-Midi-Tool_*_linux_*.tar.gz
-cd DigiHub-Tracker-Remote-Midi-Tool_*/
-sudo sh install.sh pult.json
-```
-
-`pult.json` is the file with IP, port and key that the tracker offers for download. Delete it afterwards, it contains the key in plain text.
-
-- Update: unpack the new package, then `sudo sh install.sh`
-- Remove: `sudo sh install.sh --remove`
-- Reconnect: `sudo systemctl restart digihub-pult`
-- Log: `journalctl -u digihub-pult -f`
 
 On Linux the key is stored unencrypted in a file that only the service can read.
 

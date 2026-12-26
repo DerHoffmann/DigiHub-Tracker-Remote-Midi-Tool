@@ -2,7 +2,7 @@
 
 Windows:       DigiHub-Tracker-Remote-Midi-Tool.exe (Fenster, laeuft neben der Uhr weiter);  --minimized startet ohne Fenster
 Linux, Raspberry Pi:  digihub-pult --service (ohne Fenster, siehe linux/install.sh)
-Einrichten ohne Fenster:  --import pult.json   oder   --ip 192.168.1.10 --port 8100 (Schluessel wird abgefragt)"""
+Einrichten ohne Fenster:  --setup (Linux, gefuehrt),  --import pult.json   oder   --ip 192.168.1.10 --port 8100 (Schluessel wird abgefragt)"""
 
 import argparse
 import logging
@@ -42,7 +42,14 @@ def main():
     p.add_argument("--port", type=int, default=8100)
     p.add_argument("--devices", "--geraete", dest="geraete", action="store_true", help="list MIDI devices")
     p.add_argument("--after-update", dest="nach_update", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--setup", action="store_true", help="Linux: set up step by step in the terminal")
+    p.add_argument("--menu", action="store_true", help="Linux: change settings, status, autostart")
     a = p.parse_args()
+    if a.setup or a.menu:
+        if konfig.WINDOWS:
+            sys.exit("Only for Linux. On Windows please use the window.")
+        from pult import einrichten
+        sys.exit(einrichten.starten(lambda: midi_oeffnen().geraete(), menue=a.menu))
     if a.datei or a.ip:
         import getpass
         try:

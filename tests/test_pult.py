@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from midi_pulte import PULTE, profil_fuer  # noqa: E402
-from pult import kern, konfig, update, usb  # noqa: E402
+from pult import einrichten, kern, konfig, update, usb  # noqa: E402
 from pult.midi import Midi  # noqa: E402
 
 FARBEN = {"green", "red", "orange", "yellow", "blue", "cyan", "purple", "pink", "white"}
@@ -455,6 +455,63 @@ class Usb(unittest.TestCase):
             self.assertFalse(konfig.einzeln())
             erster.close()
             self.assertTrue(konfig.einzeln())
+
+
+class Einrichten(unittest.TestCase):
+    """Die Fragen im Terminal; die echten Dialoge (whiptail) sind hier nachgestellt"""
+
+    def setUp(self):
+        ordner = tempfile.TemporaryDirectory()
+        self.addCleanup(ordner.cleanup)
+        p = mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": ordner.name})
+        p.start()
+        self.addCleanup(p.stop)
+        self.hinweise, self.vorgaben = [], []
+
+    def dialog(self, *antworten):
+        rest, test = list(antworten), self
+
+        class D:
+            def eingabe(self, titel, text, wert=""):
+                test.vorgaben.append(wert)
+                return self.auswahl()
+
+            def auswahl(self, *a):
+                w = rest.pop(0)
+                if w is None:
+                    raise einrichten.Abbruch
+                return w
+            geheim = frage = auswahl
+
+            def hinweis(self, titel, text):
+                test.hinweise.append(text)
+
+            def warten(self, text):
+                pass
+        return D()
+
+    def test_schritte(self):
+        self.assertEqual(einrichten.DE.keys(), einrichten.EN.keys())
+        d = self.dialog("http://x", "10.0.0.5", "abc", "8101", "", "geheim", "APC mini mk2")
+        einrichten.einrichten(d, einrichten.DE, lambda: [("APC mini mk2", True), ("Anderes", False)], lambda *a: {"name": "Pult A", "room": "Saal"})
+        self.assertEqual(konfig.laden(), {"ip": "10.0.0.5", "port": 8101, "midi": "APC mini mk2", "schluessel": "geheim"})
+        self.assertEqual(self.hinweise[:3], [einrichten.DE["f_ip"], einrichten.DE["f_port"], einrichten.DE["f_key"]])
+        self.assertIn("Saal", self.hinweise[3])
+        self.assertNotIn("geheim", str(self.hinweise))
+
+    def test_falscher_schluessel_und_abbruch(self):
+        def senden(cfg, *a):
+            if cfg["schluessel"] != "richtig":
+                raise kern.Abgelehnt("nein")
+            return {}
+        with self.assertRaises(einrichten.Abbruch):
+            einrichten.einrichten(self.dialog("10.0.0.5", None), einrichten.EN, list, senden)
+        self.assertEqual(konfig.laden()["ip"], "")                # abgebrochen: nichts gespeichert
+        einrichten.einrichten(self.dialog("10.0.0.5", "8100", "falsch", "auto", True, "10.0.0.5", "8100", "richtig", "auto"), einrichten.EN, list, senden)
+        self.assertEqual(konfig.laden()["schluessel"], "richtig")
+        self.assertIn("10.0.0.5", self.vorgaben[3:])              # beim zweiten Mal steht die Eingabe schon da
+        einrichten.einrichten(self.dialog("10.0.0.6", "8100", "", "auto", False), einrichten.EN, list, mock.Mock(side_effect=OSError("weg")))
+        self.assertEqual((konfig.laden()["ip"], konfig.laden()["schluessel"]), ("10.0.0.6", "richtig"))     # trotzdem speichern, Schluessel bleibt
 
 
 class Update(unittest.TestCase):

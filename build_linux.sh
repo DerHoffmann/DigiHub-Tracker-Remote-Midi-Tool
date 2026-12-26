@@ -4,7 +4,7 @@
 # Result in dist-linux/:
 #   DigiHub-Tracker-Remote-Midi-Tool_<Version>_linux_<Prozessor>.tar.gz   ready-made program, only for this processor
 #   DigiHub-Tracker-Remote-Midi-Tool_<Version>_linux_source.tar.gz     runs everywhere, also on the Raspberry Pi
-# Setup: unpack the package, then  sudo sh install.sh pult.json
+# Setup: unpack the package, then  sudo sh install.sh
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 export PYTHONDONTWRITEBYTECODE=1
@@ -57,7 +57,8 @@ cp "$WORK/dist/$NAME" "$WORK/$ARCH/"
 chmod 755 "$WORK/$ARCH/$NAME"
 paket "$ARCH"
 cp digihub_pult.py "$WORK/source/"
-cp pult/{__init__,kern,konfig,midi}.py "$WORK/source/pult/"
+cp pult/{__init__,einrichten,kern,konfig,midi}.py "$WORK/source/pult/"
 cp -r midi_pulte "$WORK/source/"
 paket source
+cp linux/install.sh "$OUT/install.sh"          # own file in the release: downloads the right package
 ls -l "$OUT"

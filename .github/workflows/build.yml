@@ -72,7 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: linux-pc, runner: ubuntu-24.04, packages: "dist-linux/*.tar.gz"}
+          - {name: linux-pc, runner: ubuntu-24.04, packages: "dist-linux/*"}
           - {name: raspberry-pi, runner: ubuntu-24.04-arm, packages: "dist-linux/*_aarch64.tar.gz"}
     runs-on: ${{ matrix.runner }}
     container: debian:12        # older system, so the program also runs on newer ones
@@ -106,5 +106,7 @@ jobs:
           merge-multiple: true
       - name: Check version
         run: test "$TAG" = "v$(python3 -c 'import pult; print(pult.PULT_VERSION)')"
+      - name: Checksums for the Linux installer
+        run: cd packages && sha256sum *.tar.gz > SHA256SUMS && cat SHA256SUMS
       - name: Create draft
         run: gh release create "$TAG" packages/* --draft --verify-tag --title "DigiHub-Tracker-Remote-Midi-Tool $TAG" --generate-notes
