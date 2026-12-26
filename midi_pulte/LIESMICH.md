@@ -39,7 +39,7 @@ Alle Profile gehen von der Werkseinstellung aus. Zusätzlich nötig:
 
 ## Was geprüft ist
 
-Nur das APC mini mk2 war bisher angeschlossen. Alle anderen Profile sind nach den Unterlagen geschrieben und nur nachgestellt getestet. Diese Angaben stehen nicht in den Unterlagen der Hersteller und stammen aus anderen Quellen:
+Am echten Gerät geprüft ist nur das APC mini mk2: Tasten, Farben, schwach und hell, Blinken und Stopp mit 1 Sekunde Halten. Der Tracker war dabei nachgestellt. Alle anderen Profile sind nach den Unterlagen geschrieben und nur nachgestellt getestet. Diese Angaben stehen nicht in den Unterlagen der Hersteller und stammen aus anderen Quellen:
 
 - Launch Control und Launch Control XL: Notennummern der Tasten
 - nanoKONTROL2: Nummern der Tasten
