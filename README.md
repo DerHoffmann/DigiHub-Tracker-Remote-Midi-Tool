@@ -9,7 +9,7 @@ Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. 
 Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rights needed) or start `DigiHub-Tracker-Remote-Midi-Tool.exe` directly. The window is in German on a German Windows and in English everywhere else.
 
 1. Create a desk in the tracker. It shows the key for this desk.
-2. Enter the IP address, API port and key in the window, then press **Connect**.
+2. Download `pult.json` there and press **Import access data** in the window. The program connects right away and offers to delete the file, because it contains the key in plain text. Or enter the IP address, API port and key by hand and press **Connect**.
 3. If needed, select the MIDI desk and turn on **Start with Windows**.
 
 **If something hangs:**

@@ -26,9 +26,9 @@ DEINSTALLATION = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{B1D0B0A5
 
 
 def nummer(text):
-    """"v1.10.0" -> (1, 10, 0), sonst None"""
-    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(text or ""))
-    return tuple(int(x) for x in m.groups()) if m else None
+    """"v1.9.1" -> (1, 9, 1), "v1.10" -> (1, 10, 0), sonst None"""
+    m = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(\d+))?", str(text or ""))
+    return tuple(int(x or 0) for x in m.groups()) if m else None
 
 
 def _oeffnen(url):
@@ -49,7 +49,7 @@ def suchen():
             url, summe, groesse = str(a.get("browser_download_url")), str(a.get("digest")), a.get("size")
             if not url.startswith(QUELLE) or not re.fullmatch(r"sha256:[0-9a-f]{64}", summe) or not isinstance(groesse, int) or not 0 < groesse <= MAX_GROESSE:
                 raise ValueError("release without a usable checksum")
-            return {"version": ".".join(map(str, neu)), "url": url, "groesse": groesse, "sha256": summe[7:]}
+            return {"version": d["tag_name"].lstrip("v"), "url": url, "groesse": groesse, "sha256": summe[7:]}
     raise ValueError("release without an exe")
 
 

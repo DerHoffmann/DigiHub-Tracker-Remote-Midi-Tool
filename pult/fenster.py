@@ -99,6 +99,7 @@ class Bruecke:
 
     def __init__(self, pult):
         self._pult, self._fenster, self._updater, self._nach_update = pult, None, None, False
+        self._importiert = None                                       # (Datei, Inhalt), bis die Loeschfrage beantwortet ist
 
     def start(self):
         c = self._pult.cfg
@@ -128,6 +129,36 @@ class Bruecke:
             logging.error("Saving: %s", exc)
             return {"fehler": "speichern"}
         self._pult.einstellen({"ip": ip, "port": port, "midi": str(midi or ""), "schluessel": key})
+        return {"ok": True}
+
+    def importieren(self, midi):
+        """pult.json aus dem Tracker auswaehlen, uebernehmen und gleich verbinden"""
+        import webview
+        self._importiert = None
+        wahl = self._fenster.create_file_dialog(webview.FileDialog.OPEN, file_types=("JSON (*.json)",))
+        if not wahl:
+            return {"abbruch": True}
+        pfad = wahl if isinstance(wahl, str) else wahl[0]
+        try:
+            d = konfig.import_datei(pfad)
+        except ValueError as exc:
+            return {"fehler": str(exc)}
+        r = self.verbinden(d["ip"], d["port"], d["schluessel"], midi)
+        if r.get("ok"):
+            self._importiert = pfad, d
+            r.update(ip=d["ip"], port=d["port"])
+        return r
+
+    def import_loeschen(self):
+        """Nur nach Zustimmung im Fenster, und nur, wenn es noch dieselben Zugangsdaten sind"""
+        merk, self._importiert = self._importiert, None
+        try:
+            if not merk or konfig.import_datei(merk[0]) != merk[1]:
+                return {"fehler": "loeschen"}
+            os.remove(merk[0])
+        except (OSError, ValueError) as exc:
+            logging.warning("Access data file not deleted: %s", exc)
+            return {"fehler": "loeschen"}
         return {"ok": True}
 
     def autostart(self, an):

@@ -445,6 +445,62 @@ class Einstellungen(unittest.TestCase):
             self.assertRaises(ValueError, konfig.pruefen, ip, port)
 
 
+@unittest.skipUnless(konfig.WINDOWS, "nur Windows")
+class Import(unittest.TestCase):
+    """Der Knopf "Zugangsdaten importieren", nur die Dateiauswahl ist nachgestellt"""
+    GUT = '{"ip": "10.0.0.7", "port": 8101, "schluessel": "neu-1", "name": "Saal"}'
+
+    def setUp(self):
+        from pult import fenster
+        d = tempfile.mkdtemp(prefix="dh_pult_")
+        p = mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": d})
+        p.start()
+        self.addCleanup(p.stop)
+        konfig.speichern("10.0.0.5", 8100, "", "alt")
+        self.pfad, self.pult = os.path.join(d, "pult (1).json"), mock.Mock(cfg=konfig.laden())
+        self.pult.einstellen.side_effect = lambda c: setattr(self.pult, "cfg", c)
+        self.b = fenster.Bruecke(self.pult)
+        self.b._fenster = mock.Mock()
+        self.b._fenster.create_file_dialog.return_value = (self.pfad,)
+
+    def datei(self, text):
+        with open(self.pfad, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_uebernehmen_und_loeschen(self):
+        self.datei(self.GUT)
+        r = self.b.importieren("APC mini mk2")
+        from webview.util import parse_file_type
+        for filter_ in self.b._fenster.create_file_dialog.call_args.kwargs["file_types"]:
+            parse_file_type(filter_)                                                # ein ungueltiger Filter wirft hier wie im echten Fenster
+        self.assertEqual(r, {"ok": True, "ip": "10.0.0.7", "port": 8101})          # der Schluessel geht nicht an die Seite
+        neu = {"ip": "10.0.0.7", "port": 8101, "midi": "APC mini mk2", "schluessel": "neu-1"}
+        self.assertEqual((konfig.laden(), self.pult.cfg), (neu, neu))
+        self.assertTrue(os.path.exists(self.pfad))                                  # ohne Zustimmung bleibt die Datei
+        self.assertEqual(self.b.import_loeschen(), {"ok": True})
+        self.assertFalse(os.path.exists(self.pfad))
+        self.assertEqual(self.b.import_loeschen(), {"fehler": "loeschen"})
+
+    def test_falsche_datei_und_abbruch(self):
+        alt = konfig.laden()
+        for text in ("{", "[]", '{"ip": "10.0.0.7", "port": 8101}', '{"ip": "http://x", "port": 1, "schluessel": "a"}'):
+            self.datei(text)
+            self.assertEqual(self.b.importieren(""), {"fehler": "datei"})
+            self.assertEqual(self.b.import_loeschen(), {"fehler": "loeschen"})
+        self.b._fenster.create_file_dialog.return_value = None
+        self.assertEqual(self.b.importieren(""), {"abbruch": True})
+        self.assertEqual(konfig.laden(), alt)
+        self.pult.einstellen.assert_not_called()
+        self.assertTrue(os.path.exists(self.pfad))
+
+    def test_geaenderte_datei_wird_nicht_geloescht(self):
+        self.datei(self.GUT)
+        self.assertTrue(self.b.importieren("")["ok"])
+        self.datei(self.GUT.replace("neu-1", "anderer"))
+        self.assertEqual(self.b.import_loeschen(), {"fehler": "loeschen"})
+        self.assertTrue(os.path.exists(self.pfad))
+
+
 class Usb(unittest.TestCase):
     def test_nur_bekannte_pulte(self):
         apc = {"name": "APC mini mk2", "id": r"USB\VID_09E8&PID_004F&MI_00\6&7&1&0000", "eltern": r"USB\VID_09E8&PID_004F\5&1&0&2"}
@@ -534,7 +590,11 @@ class Update(unittest.TestCase):
         return mock.patch.object(update, "_oeffnen", lambda url: io.BytesIO(json.dumps(release).encode() if url == update.API else inhalt))
 
     def test_suchen(self):
-        self.assertLess(update.nummer("v1.9.0"), update.nummer("1.10.0"))
+        reihe = ["v1.9.0", "v1.9.1", "v1.10", "v1.10.1", "v1.11", "v2.0"]           # kleine Updates dreistellig, grosse zweistellig
+        self.assertEqual(sorted(reversed(reihe), key=update.nummer), reihe)
+        self.assertEqual([update.nummer(x) for x in ("v2", "1.2.3.4", "1.", None)], [None] * 4)
+        with self.netz(self.release("v99.0")):
+            self.assertEqual(update.suchen()["version"], "99.0")
         with self.netz(self.release()):
             self.assertEqual(update.suchen()["version"], "99.0.0")
         for tag in ("v" + update.PULT_VERSION, "v1.0.0"):
