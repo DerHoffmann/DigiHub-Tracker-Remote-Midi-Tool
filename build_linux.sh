@@ -19,6 +19,8 @@ need=()
 command -v objdump >/dev/null || need+=(binutils)
 dpkg -s python3-venv >/dev/null 2>&1 || need+=(python3-venv)
 python3 -c "import rtmidi" 2>/dev/null || need+=(python3-rtmidi)
+LIB=$(python3 -c "import sys; print('libpython%d.%d' % sys.version_info[:2])")          # braucht PyInstaller
+python3 -c "import ctypes, sysconfig; ctypes.CDLL(sysconfig.get_config_var('INSTSONAME'))" 2>/dev/null || need+=("$LIB")
 if [ ${#need[@]} -gt 0 ]; then
     echo "Es fehlt: ${need[*]}"
     sudo apt-get install -y "${need[@]}"
