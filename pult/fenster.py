@@ -8,8 +8,9 @@ import logging
 import os
 import sys
 import threading
+import time
 
-from pult import PULT_VERSION, konfig, usb
+from pult import PULT_VERSION, konfig, update, usb
 
 RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "DigiHubPult"
 WARTET = threading.Event()
@@ -71,6 +72,19 @@ def schon_offen(zeigen=True):
     return False
 
 
+def auf_ende_warten(sekunden=30):
+    """Nach einem Update: warten, bis die alte Version beendet ist"""
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenEventW.restype, k32.CloseHandle.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    ende = time.monotonic() + sekunden
+    while time.monotonic() < ende:
+        h = k32.OpenEventW(0x100000, False, "Local\\DigiHubPultZeigen")
+        if not h:
+            return
+        k32.CloseHandle(h)
+        time.sleep(0.2)
+
+
 def _auf_zweiten_start_warten(zeigen):
     k32 = ctypes.WinDLL("kernel32")
     k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
@@ -84,12 +98,12 @@ class Bruecke:
     """Was die Seite im Fenster aufrufen darf. Der Schluessel geht nie an die Seite zurueck."""
 
     def __init__(self, pult):
-        self._pult, self._fenster = pult, None
+        self._pult, self._fenster, self._updater, self._nach_update = pult, None, None, False
 
     def start(self):
         c = self._pult.cfg
         return {"ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "autostart": autostart_an(),
-                "de": deutsch(), "version": PULT_VERSION}
+                "de": deutsch(), "version": PULT_VERSION, "nach_update": self._nach_update}
 
     def stand(self):
         p = self._pult
@@ -99,7 +113,7 @@ class Bruecke:
         except Exception as exc:
             logging.warning("MIDI list: %s", exc)
             geraete = []
-        return {**p.stand(), "geraete": geraete}
+        return {**p.stand(), "geraete": geraete, "update": self._updater.stand()}
 
     def verbinden(self, ip, port, schluessel, midi):
         key = str(schluessel or "").strip() or self._pult.cfg["schluessel"]
@@ -124,6 +138,11 @@ class Bruecke:
             return {"fehler": "autostart", "autostart": autostart_an()}
         return {"ok": True, "autostart": autostart_an()}
 
+    def update(self):
+        """Der Knopf: erst suchen, und wenn es etwas Neues gibt, einspielen"""
+        u = self._updater
+        threading.Thread(target=u.einspielen if u.neu and u.kann else u.suche, daemon=True).start()
+
     def neu_laden(self):
         self._pult.neu_laden()
         return {"ok": True}
@@ -137,7 +156,7 @@ class Bruecke:
         return {"fehler": fehler} if fehler else {"ok": True}
 
 
-def zeigen(pult, minimiert=False):
+def zeigen(pult, minimiert=False, nach_update=False):
     """Oeffnet das Fenster und kehrt erst beim Beenden zurueck."""
     import webview
     from PIL import Image
@@ -164,6 +183,17 @@ def zeigen(pult, minimiert=False):
         ende["ja"] = True
         w.destroy()
 
+    def neue_version(version):
+        try:
+            icon.notify(f"Version {version} ist da. Zum Aktualisieren das Fenster öffnen." if de else f"Version {version} is available. Open the window to update.")
+        except Exception as exc:
+            logging.warning("Notification: %s", exc)
+
+    b._updater, b._nach_update = update.Updater(neue_version, beenden), nach_update
+    if nach_update:
+        logging.info("Updated to %s", PULT_VERSION)
+        update.nach_dem_update()
+
     def in_den_hintergrund():
         w.hide()
         if gemeldet.is_set():                                         # nur beim ersten Schliessen, sonst nervt es
@@ -186,8 +216,10 @@ def zeigen(pult, minimiert=False):
         pystray.MenuItem("Öffnen" if de else "Open", oeffnen, default=True), pystray.MenuItem("Beenden" if de else "Quit", beenden)))
     threading.Thread(target=icon.run, daemon=True).start()
     threading.Thread(target=_auf_zweiten_start_warten, args=(zweiter_start,), daemon=True).start()
+    b._updater.start()
     try:
         webview.start()
     finally:
+        b._updater.ende.set()
         WARTET.set()
         icon.stop()

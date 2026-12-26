@@ -17,6 +17,8 @@ Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rig
 - **Reload layout** fetches the layout again and sets all lights again. You don't need it after a change in the tracker, changes arrive on their own within about a second.
 - **Reset USB** restarts the MIDI desk, like unplugging it and plugging it in again. Windows asks for administrator rights.
 
+**Updates:** the program asks GitHub for the latest release after starting and then every 6 hours. If there is a new version, Windows shows a notification and the window offers a button to update. Nothing is installed without pressing it, because the desk is disconnected for a few seconds. The download is verified with the checksum from GitHub. Versions before 1.6.0 have to be updated once with the setup. On Linux, update with the new package as described below.
+
 The program runs only once. Starting it a second time shows the existing window and says that it is already running.
 
 Closing the window keeps the program running next to the clock. A Windows notification says so the first time after each start. To quit, right-click the icon. Settings and log are in `%LOCALAPPDATA%\DigiHubPult` (the program was called "DigiHub Pult" up to version 1.1.0). The key is stored encrypted.

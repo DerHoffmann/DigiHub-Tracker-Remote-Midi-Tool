@@ -51,6 +51,11 @@ Type: files; Name: "{app}\{#AltExe}"
 Type: files; Name: "{autoprograms}\DigiHub Pult.lnk"
 Type: files; Name: "{autodesktop}\DigiHub Pult.lnk"
 
+[UninstallDelete]
+; Reste eines Updates aus dem Programm (pult\update.py)
+Type: files; Name: "{app}\{#AppExe}.alt"
+Type: files; Name: "{app}\{#AppExe}.neu"
+
 [Files]
 Source: "dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 

@@ -1,5 +1,7 @@
 """Pult-Programm gegen einen nachgestellten Tracker (echtes HTTP) und ein nachgestelltes MIDI-Geraet.   python tests/test_pult.py"""
+import hashlib
 import http.server
+import io
 import json
 import os
 import sys
@@ -11,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from midi_pulte import PULTE, profil_fuer  # noqa: E402
-from pult import kern, konfig, usb  # noqa: E402
+from pult import kern, konfig, update, usb  # noqa: E402
 from pult.midi import Midi  # noqa: E402
 
 FARBEN = {"green", "red", "orange", "yellow", "blue", "cyan", "purple", "pink", "white"}
@@ -292,7 +294,7 @@ class Programm(unittest.TestCase):
         self.m.neu += [{"midi": [144, 122, n]} for n in range(120)]
         self.assertTrue(bis(lambda: len(self.t.pakete) == 4))
         self.assertEqual([len(p) for _, p in self.t.pakete[1:]], [50, 50, 20])
-        self.assertGreaterEqual(self.t.pakete[3][0] - self.t.pakete[1][0], 0.19)
+        self.assertGreaterEqual(self.t.pakete[3][0] - self.t.pakete[1][0], 0.17)          # Windows misst nur auf 16 ms genau
         self.assertEqual(self.t.befehle, [])
         self.t.live_antwort = {"live": False}                     # die Antwort gilt sofort
         self.m.neu.append((40, True))
@@ -373,6 +375,63 @@ class Usb(unittest.TestCase):
             self.assertFalse(konfig.einzeln())
             erster.close()
             self.assertTrue(konfig.einzeln())
+
+
+class Update(unittest.TestCase):
+    INHALT = b"MZ neue Version"
+
+    def release(self, tag="v99.0.0", **anders):
+        a = {"name": update.EXE, "size": len(self.INHALT), "digest": "sha256:" + hashlib.sha256(self.INHALT).hexdigest(),
+             "browser_download_url": update.QUELLE + tag + "/" + update.EXE, **anders}
+        return {"tag_name": tag, "assets": [{"name": "anderes.tar.gz"}, a]}
+
+    def netz(self, release, inhalt=INHALT):
+        return mock.patch.object(update, "_oeffnen", lambda url: io.BytesIO(json.dumps(release).encode() if url == update.API else inhalt))
+
+    def test_suchen(self):
+        self.assertLess(update.nummer("v1.9.0"), update.nummer("1.10.0"))
+        with self.netz(self.release()):
+            self.assertEqual(update.suchen()["version"], "99.0.0")
+        for tag in ("v" + update.PULT_VERSION, "v1.0.0"):
+            with self.netz(self.release(tag)):
+                self.assertIsNone(update.suchen())
+        for schlecht in (self.release("neu"), self.release(digest=None), self.release(size=0), self.release(browser_download_url="https://example.com/x.exe"),
+                         self.release(name="x.exe"), []):
+            with self.netz(schlecht), self.assertRaises(ValueError):
+                update.suchen()
+
+    def einspielen(self, inhalt=INHALT, start=None):
+        with tempfile.TemporaryDirectory() as d:
+            exe, ende = os.path.join(d, "Tool.exe"), []
+            with open(exe, "wb") as f:
+                f.write(b"alt")
+            with self.netz(self.release(), inhalt), mock.patch.object(sys, "executable", exe), mock.patch.object(update.subprocess, "Popen", side_effect=start) as popen, \
+                    mock.patch.dict(os.environ, {"_PYI_ARCHIVE_FILE": "x"}):
+                u = update.Updater(beenden=lambda: ende.append(1))
+                u.kann = True
+                u.suche()
+                u.einspielen()
+            with open(exe, "rb") as f:
+                return u, f.read(), sorted(os.listdir(d)), ende, popen
+
+    def test_einspielen(self):
+        u, exe, dateien, ende, popen = self.einspielen()
+        self.assertEqual((u.zustand, exe, dateien, ende), ("startet", self.INHALT, ["Tool.exe", "Tool.exe.alt"], [1]))
+        self.assertEqual(popen.call_args.args[0][1:], ["--after-update"])
+        self.assertNotIn("_PYI_ARCHIVE_FILE", popen.call_args.kwargs["env"])
+
+    def test_bei_fehlern_bleibt_die_alte_version(self):
+        for inhalt, start, fehler in ((b"MZ neue Versiox", None, "laden"), (self.INHALT[:-1], None, "laden"), (self.INHALT + b"x", None, "laden"), (self.INHALT, OSError("nein"), "ordner")):
+            u, exe, dateien, ende, _ = self.einspielen(inhalt, start)
+            self.assertEqual((u.zustand, u.fehler, exe, dateien, ende), ("fehler", fehler, b"alt", ["Tool.exe"], []))
+
+    def test_ohne_internet(self):
+        with mock.patch.object(update, "_oeffnen", side_effect=OSError("offline")):
+            u = update.Updater()
+            u.suche(still=True)
+            self.assertEqual((u.zustand, u.fehler), ("", ""))
+            u.suche()
+            self.assertEqual((u.zustand, u.fehler), ("fehler", "suche"))
 
 
 class MidiPulte(unittest.TestCase):

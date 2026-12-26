@@ -41,6 +41,7 @@ def main():
     p.add_argument("--ip")
     p.add_argument("--port", type=int, default=8100)
     p.add_argument("--devices", "--geraete", dest="geraete", action="store_true", help="list MIDI devices")
+    p.add_argument("--after-update", dest="nach_update", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
     if a.datei or a.ip:
         import getpass
@@ -68,13 +69,15 @@ def main():
         pult.stop()
         return
     from pult import fenster
+    if a.nach_update:
+        fenster.auf_ende_warten()
     if fenster.schon_offen(zeigen=not a.minimiert):
         return
     protokoll(True)
     pult = Pult(midi_oeffnen())
     pult.start()
     try:
-        fenster.zeigen(pult, a.minimiert)
+        fenster.zeigen(pult, a.minimiert, a.nach_update)
     finally:
         pult.stop()
 

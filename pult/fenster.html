@@ -12,6 +12,7 @@ button{padding:11px 14px;border-radius:9px;border:1px solid var(--line);backgrou
 #stand b{display:block;font-size:16px} #stand span{color:var(--mut);overflow-wrap:anywhere} #stand div{margin-top:6px}
 #auto{width:100%;margin-top:18px;display:flex;justify-content:space-between} #auto i{font-style:normal;color:var(--mut)} #auto[aria-pressed=true] i{color:var(--ok)}
 #fehler{min-height:20px;margin-top:10px;color:var(--bad)} .hilfe{margin-top:10px} .hilfe button{font-weight:500} button:disabled{opacity:.55;cursor:default}
+#upd{width:100%;margin-top:10px;font-weight:500} #upd.neu{border-color:var(--ok);color:var(--ok);font-weight:600}
 .fuss{margin-top:8px;color:var(--mut);font-size:12px}
 </style></head><body>
 <h1>DigiHub-Tracker-Remote-Midi-Tool</h1>
@@ -26,22 +27,29 @@ button{padding:11px 14px;border-radius:9px;border:1px solid var(--line);backgrou
 <div id="fehler" role="alert"></div>
 <button type="button" id="auto" aria-pressed="false"><span data-t="auto"></span><i id="autoz"></i></button>
 <div class="knoepfe hilfe"><button type="button" id="neu"></button><button type="button" id="usb"></button></div>
+<button type="button" id="upd"></button>
 <div class="fuss" id="fuss"></div>
 <script>
 const $ = i => document.getElementById(i);
-const DE = {ip: "IP-Adresse des Trackers", port: "API-Port", key: "Schlüssel", midi: "MIDI-Pult", auto: "Mit Windows starten", an: "an", aus: "aus", neu: "Belegung neu laden", usb: "USB zurücksetzen", ok_neu: "Belegung und Lampen werden neu geladen.", ok_usb: "USB zurückgesetzt, das Pult verbindet sich neu.", usb_los: "Windows fragt gleich nach Administratorrechten …", schon: "DigiHub-Tracker-Remote-Midi-Tool läuft schon. Es kann nur einmal gestartet werden.",
+const DE = {u_: "Nach Updates suchen", u_sucht: "Suche …", u_aktuell: "Neueste Version, nochmal suchen", u_da: "Auf Version # aktualisieren", u_laedt: "Lade Version # … %", u_startet: "Neustart …",
+  uf_suche: "Keine Antwort von GitHub. Gibt es Internet?", uf_laden: "Der Download hat nicht geklappt. Die alte Version bleibt, bitte nochmal versuchen.", uf_ordner: "In den Programmordner kann nicht geschrieben werden. Bitte das Setup von GitHub laden.",
+  u_hinweis: "Beim Aktualisieren ist das Pult ein paar Sekunden getrennt.", u_fertig: "Aktualisiert auf Version ",
+  ip: "IP-Adresse des Trackers", port: "API-Port", key: "Schlüssel", midi: "MIDI-Pult", auto: "Mit Windows starten", an: "an", aus: "aus", neu: "Belegung neu laden", usb: "USB zurücksetzen", ok_neu: "Belegung und Lampen werden neu geladen.", ok_usb: "USB zurückgesetzt, das Pult verbindet sich neu.", usb_los: "Windows fragt gleich nach Administratorrechten …", schon: "DigiHub-Tracker-Remote-Midi-Tool läuft schon. Es kann nur einmal gestartet werden.",
   e_usb_fehlt: "Kein bekanntes MIDI-Pult am USB gefunden. Bitte das Kabel prüfen.", e_usb_nein: "Abgebrochen: Ohne Administratorrechte geht es nicht. Ausstecken und wieder einstecken hilft genauso.", e_usb_fehler: "Windows konnte das Gerät nicht zurücksetzen. Bitte ausstecken und wieder einstecken.", go: "Verbinden",
   da: "gespeichert, zum Ändern neu eingeben", selbst: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
   fuss: "Schließen legt das Fenster neben die Uhr. Beenden: Rechtsklick auf das Symbol.", raum: "Raum", laeuft: "läuft", steht: "gestoppt", raumweg: "Den Raum gibt es im Tracker nicht mehr.", kein: "Kein MIDI-Pult eingesteckt", belegt: "Das MIDI-Pult ist belegt. Benutzt es ein anderes Programm?",
   start: "Verbinde …", leer: "Noch nicht eingerichtet", leer2: "IP, Port und Schlüssel aus dem Tracker eintragen.", verbunden: "Verbunden", getrennt: "Keine Verbindung zum Tracker", abgelehnt: "Schlüssel abgelehnt oder Pult gesperrt", abgelehnt2: "Neuer Versuch jede Minute oder mit „Verbinden“.",
   e_ip: "Bitte die IP-Adresse des Trackers eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Die Einstellungen konnten nicht gespeichert werden.", e_autostart: "Der Autostart konnte nicht geändert werden."};
-const EN = {ip: "Tracker IP address", port: "API port", key: "Key", midi: "MIDI desk", auto: "Start with Windows", an: "on", aus: "off", neu: "Reload layout", usb: "Reset USB", ok_neu: "Reloading layout and lights.", ok_usb: "USB reset, the desk is reconnecting.", usb_los: "Windows will ask for administrator rights …", schon: "DigiHub-Tracker-Remote-Midi-Tool is already running. It can only run once.",
+const EN = {u_: "Check for updates", u_sucht: "Checking …", u_aktuell: "Up to date, check again", u_da: "Update to version #", u_laedt: "Downloading version # … %", u_startet: "Restarting …",
+  uf_suche: "No answer from GitHub. Is there an internet connection?", uf_laden: "The download failed. The old version stays, please try again.", uf_ordner: "The program folder can't be written to. Please download the setup from GitHub.",
+  u_hinweis: "The desk is disconnected for a few seconds during the update.", u_fertig: "Updated to version ",
+  ip: "Tracker IP address", port: "API port", key: "Key", midi: "MIDI desk", auto: "Start with Windows", an: "on", aus: "off", neu: "Reload layout", usb: "Reset USB", ok_neu: "Reloading layout and lights.", ok_usb: "USB reset, the desk is reconnecting.", usb_los: "Windows will ask for administrator rights …", schon: "DigiHub-Tracker-Remote-Midi-Tool is already running. It can only run once.",
   e_usb_fehlt: "No known MIDI desk found on USB. Please check the cable.", e_usb_nein: "Cancelled: this needs administrator rights. Unplugging and plugging in again works just as well.", e_usb_fehler: "Windows could not reset the device. Please unplug it and plug it in again.", go: "Connect",
   da: "saved, type to replace", selbst: "Detect automatically", nicht: "not supported", weg: "not plugged in",
   fuss: "Closing moves the window next to the clock. Quit: right-click the icon.", raum: "Room", laeuft: "running", steht: "stopped", raumweg: "The room no longer exists in the tracker.", kein: "No MIDI desk plugged in", belegt: "The MIDI desk is busy. Is another program using it?",
   start: "Connecting …", leer: "Not set up yet", leer2: "Enter the IP, port and key from the tracker.", verbunden: "Connected", getrennt: "No connection to the tracker", abgelehnt: "Key rejected or desk blocked", abgelehnt2: "Tries again every minute, or press “Connect”.",
   e_ip: "Please enter the tracker's IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "The settings could not be saved.", e_autostart: "Autostart could not be changed."};
-let T = DE, liste = "", wunsch = "";
+let T = DE, liste = "", wunsch = "", updAlt = "";
 const FARBE = {verbunden: "var(--ok)", getrennt: "var(--bad)", abgelehnt: "var(--pur)", start: "var(--warn)", leer: "var(--mut)"};
 const melde = (t, gut) => { $("fehler").textContent = t || ""; $("fehler").style.color = gut ? "var(--ok)" : ""; };
 const autoZeigen = an => { $("auto").setAttribute("aria-pressed", an); $("autoz").textContent = an ? T.an : T.aus; };
@@ -53,11 +61,17 @@ function geraete(l) {
   if (v && !l.some(x => x[0] === v)) o(v, `${v} (${T.weg})`);
   s.value = v;
 }
+function updZeigen(u) {
+  const z = u.zustand === "fehler" ? (u.version ? "da" : "") : u.zustand, k = u.zustand + u.fehler;
+  $("upd").textContent = T["u_" + z].replace("#", u.version).replace("%", u.prozent + " %");
+  $("upd").className = z === "da" ? "neu" : ""; $("upd").disabled = ["sucht", "laedt", "startet"].includes(z);
+  if (k !== updAlt) { if (u.fehler) melde(T["uf_" + u.fehler]); else if (z === "da") melde(T.u_hinweis, true); updAlt = k; }
+}
 async function stand() {
   try {
     const s = await pywebview.api.stand(); $("stand").style.setProperty("--f", FARBE[s.zustand]); $("s1").textContent = T[s.zustand];
     $("s2").textContent = s.zustand === "verbunden" ? `${s.name} · ${T.raum} ${s.raum} ` + (s.raum_ok ? `(${s.laeuft ? T.laeuft : T.steht})` : "– " + T.raumweg) : s.zustand === "leer" ? T.leer2 : s.zustand === "abgelehnt" ? T.abgelehnt2 : s.meldung;
-    $("s3").textContent = s.geraet || (s.geraet_fehler ? T.belegt : T.kein); geraete(s.geraete);
+    $("s3").textContent = s.geraet || (s.geraet_fehler ? T.belegt : T.kein); geraete(s.geraete); updZeigen(s.update);
   } catch (e) {}
   setTimeout(stand, 1000);
 }
@@ -65,7 +79,7 @@ window.addEventListener("pywebviewready", async () => {
   const d = await pywebview.api.start(); T = d.de ? DE : EN; document.documentElement.lang = d.de ? "de" : "en";
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[e.dataset.t]; });
   $("go").textContent = T.go; $("neu").textContent = T.neu; $("usb").textContent = T.usb; $("fuss").textContent = `${T.fuss} Version ${d.version}`;
-  $("ip").value = d.ip; $("port").value = d.port; wunsch = d.midi; $("key").placeholder = d.hat_schluessel ? T.da : ""; autoZeigen(d.autostart); stand();
+  $("ip").value = d.ip; $("port").value = d.port; wunsch = d.midi; $("key").placeholder = d.hat_schluessel ? T.da : ""; autoZeigen(d.autostart); if (d.nach_update) melde(T.u_fertig + d.version, true); stand();
 });
 $("form").onsubmit = async e => { e.preventDefault(); const r = await pywebview.api.verbinden($("ip").value, $("port").value, $("key").value, $("midi").value);
   melde(r.fehler && T["e_" + r.fehler]); if (r.ok) { $("key").value = ""; $("key").placeholder = T.da; } };
@@ -73,5 +87,6 @@ $("auto").onclick = async () => { const r = await pywebview.api.autostart($("aut
 $("neu").onclick = async () => { await pywebview.api.neu_laden(); melde(T.ok_neu, true); };
 $("usb").onclick = async () => { $("usb").disabled = true; melde(T.usb_los, true);
   try { const r = await pywebview.api.usb_reset(); melde(r.fehler ? T["e_" + r.fehler] : T.ok_usb, !r.fehler); } finally { $("usb").disabled = false; } };
+$("upd").onclick = () => { $("upd").disabled = true; pywebview.api.update(); };
 function laeuftSchon() { melde(T.schon, true); $("fehler").scrollIntoView({block: "nearest"}); }
 </script></body></html>
