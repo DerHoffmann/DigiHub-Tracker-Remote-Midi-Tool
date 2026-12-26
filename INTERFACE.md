@@ -15,12 +15,14 @@ Response: `{"rev": "<current layout>", "lamps": "<64 characters>", "name": "..."
 The request also contains *(1.5.0)*:
 
 - `model`: name of the device profile, for example `"Akai APC mini mk2"`, empty without a device. `device` is the name of the MIDI port.
+- `faders` *(1.7.0)*: `true`, this version can send faders
 - `fields`: 80 characters, `1` if the device has this button, otherwise `0`. Only sent while a device is open.
 
 The response may also contain *(1.5.0)*:
 
 - `dim_min`, `off_min`: minutes without activity until the lights are dimmed or switched off, 0 or missing = never
 - `live`: `true` = somebody is watching in the tracker, send MIDI values to `/pult/live`
+- `faders` *(1.7.0)*: list of assigned faders, for example `[0, 3]`. Empty or missing = the tool sends no faders.
 - `learn`: `true` = MIDI learn is running. The tool sends no commands and discards held and waiting button presses.
 
 `lamps` has 64 or 80 characters, 80 only if the request contained `fields`. One character per button: `.` off, `d` dim (available), `b` bright (active), `h` blinking (held). If `rev` differs from the loaded one, the desk fetches the layout immediately.
@@ -54,6 +56,16 @@ Request: `{"events": [{"midi": [144, 56, 127], "key": 0, "down": true}, {"midi":
 - At most 50 events per request.
 
 Response: `{"ok": true, "live": true, "learn": false}`, applied immediately. The tool ignores errors here and never repeats a request.
+
+## POST /pult/fader *(1.7.0)*
+
+Request: `{"rev": "...", "values": {"0": 90}, "reset": true}`. Response: `{"ok": true}`
+
+- `values`: raw values 0 to 127 of assigned faders that were moved, `0` to `8` from the left. Only the last value per fader, at most every 100 ms. The end value of a movement is always sent.
+- `reset`: only sent as `true` if movements may be missing: first request after the start, desk plugged in again, new layout, after MIDI learn, an error or a lost connection. The tracker then lets the faders pick up the current value again, so the volume doesn't jump.
+- The tool never repeats a request. After 404 (vMix is off) or 409 (layout changed or MIDI learn) it asks for the status again first.
+- What a fader controls, its upper limit and the pick-up are handled by the tracker only. The tool never talks to vMix.
+- On a dark desk a fader works immediately and also wakes up the lights.
 
 ## Dimming *(1.5.0)*
 

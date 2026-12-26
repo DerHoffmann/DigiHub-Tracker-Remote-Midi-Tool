@@ -62,6 +62,8 @@ On Linux the key is stored unencrypted in a file that only the service can read.
 
 **Saving the lights:** the tracker sets after how many minutes without activity the lights are dimmed or switched off. Any press or change brings them back. If the desk is completely dark, **the first press only wakes it up**, so press again to trigger something. This also applies to stop. Fault and warning buttons keep blinking. Without a connection, only one button blinks after 5 minutes.
 
+**Faders:** in the tracker you can assign faders to a vMix volume, for example the master or a bus. Nothing is assigned by default. A fader has no motor, so it only takes over once it reaches the current volume. This works with the Akai APC mini mk2.
+
 **MIDI learn:** while it is running in the tracker, the desk switches nothing.
 
 Desks without dimmable lights leave available buttons off. Stop must be held for 1 second.

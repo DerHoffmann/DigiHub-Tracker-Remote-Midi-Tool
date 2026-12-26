@@ -29,6 +29,7 @@ class Tracker(http.server.ThreadingHTTPServer):
         self.keys = {"0": {"fn": "start", "color": "green"}, "1": {"fn": "stop", "color": "red"}}
         self.lampen = "db" + "." * 62
         self.mehr, self.live_antwort, self.pakete = {}, {}, []
+        self.fader, self.fader_status = [], 200
 
 
 class Antwort(http.server.BaseHTTPRequestHandler):
@@ -46,6 +47,9 @@ class Antwort(http.server.BaseHTTPRequestHandler):
             d = {"rev": t.rev, "lamps": t.lampen, "name": "P1", "room": "Raum1", "room_ok": True, "running": False, **t.mehr}
         elif status == 200 and self.path == "/pult/belegung":
             d = {"rev": t.rev, "keys": t.keys}
+        elif status == 200 and self.path == "/pult/fader":
+            t.fader.append((time.monotonic(), body))
+            status, d = t.fader_status, {"ok": True}
         elif status == 200 and self.path == "/pult/live":
             t.pakete.append((time.monotonic(), body["events"]))
             d = {"ok": True, "live": t.mehr.get("live", False), "learn": t.mehr.get("learn", False), **t.live_antwort}
@@ -318,6 +322,82 @@ class Programm(unittest.TestCase):
         self.m.neu.append((5, True))
         time.sleep(1.0)
         self.assertEqual((len(versuche), self.p.zustand), (2, kern.VERBUNDEN))
+
+    def schieben(self, n, *werte):
+        self.m.neu += [{"midi": [176, 48 + n, w], "fader": n, "value": w} for w in werte]
+
+    def fader_an(self, *n):
+        self.t.mehr = {**self.t.mehr, "faders": list(n)}
+        self.assertTrue(bis(lambda: self.p.fader_belegt == set(n)))
+
+    def test_fader(self):
+        self.schieben(0, 5)
+        time.sleep(0.3)
+        self.assertIs(self.t.gemeldet["faders"], True)
+        self.assertEqual(self.t.fader, [])                        # alter Tracker oder nichts belegt
+        self.fader_an(0, 3)
+        self.schieben(0, *range(60))
+        self.schieben(1, 9)                                       # nicht belegt
+        self.schieben(3, 127)
+        self.assertTrue(bis(lambda: self.t.fader))
+        self.assertEqual(self.t.fader[0][1], {"rev": "a", "values": {"0": 59, "3": 127}, "reset": True})
+        for w in range(40):                                       # langsam ziehen: hoechstens alle 100 ms, der Endwert kommt an
+            self.schieben(0, w)
+            time.sleep(0.01)
+        self.assertTrue(bis(lambda: self.t.fader[-1][1] == {"rev": "a", "values": {"0": 39}}))
+        zeiten = [z for z, _ in self.t.fader]
+        self.assertGreaterEqual(min(b - a for a, b in zip(zeiten, zeiten[1:])), 0.06)
+        self.assertLess(len(zeiten), 9)
+        self.assertEqual(self.t.befehle, [])
+
+    def test_fader_aus_dem_dunkeln(self):
+        self.t.mehr = {"off_min": 1}
+        self.fader_an(0)
+        self.ruhe(61)
+        self.assertTrue(self.zeigt(_1=("white", "aus")))
+        self.schieben(0, 50)
+        self.assertTrue(bis(lambda: self.t.fader))
+        self.assertTrue(self.zeigt(_1=("red", "hell")))
+
+    def test_fader_neu_abholen(self):
+        def naechster(wert):
+            n = len(self.t.fader)
+            self.schieben(0, wert)
+            self.assertTrue(bis(lambda: len(self.t.fader) > n))
+            time.sleep(0.15)
+            return self.t.fader[-1][1].get("reset", False)
+        self.fader_an(0)
+        self.assertEqual((naechster(1), naechster(2)), (True, False))
+        self.t.fader_status = 500                                 # Fehler: nicht wiederholen, danach neu abholen
+        self.assertFalse(naechster(3))
+        self.t.fader_status = 200
+        time.sleep(0.3)
+        self.assertEqual(self.t.fader[-1][1]["values"], {"0": 3})
+        self.assertEqual((naechster(4), naechster(5)), (True, False))
+        self.t.fader_status = 409                                 # Belegung geaendert: sofort neu fragen
+        anfragen = self.t.anfragen
+        naechster(6)
+        self.t.fader_status = 200
+        self.assertTrue(bis(lambda: self.t.anfragen > anfragen + 1 and self.p.fader_belegt == {0}, 0.6))
+        self.assertEqual((naechster(7), naechster(8)), (True, False))
+        self.t.mehr["learn"] = True                               # Lernen: nichts senden
+        self.assertTrue(bis(lambda: self.p.learn))
+        n = len(self.t.fader)
+        self.schieben(0, 9)
+        time.sleep(0.3)
+        self.assertEqual(len(self.t.fader), n)
+        self.t.mehr = {"faders": [0]}
+        self.assertTrue(bis(lambda: self.p.fader_belegt == {0}))
+        self.assertEqual((naechster(10), naechster(11)), (True, False))
+        self.m.steckt = False                                     # neu eingesteckt
+        self.assertTrue(bis(lambda: not self.m.port))
+        self.m.steckt = True
+        self.assertTrue(bis(lambda: self.m.port))
+        self.assertEqual((naechster(12), naechster(13)), (True, False))
+        self.t.rev = "b"
+        self.assertTrue(bis(lambda: self.p.rev == "b" and self.p.fader_belegt == {0}))
+        self.assertTrue(naechster(14))
+        self.assertEqual(self.t.fader[-1][1]["rev"], "b")
 
     def test_lernen_schaltet_nichts(self):
         self.m.neu.append((1, True))                              # Stopp wird gerade gehalten

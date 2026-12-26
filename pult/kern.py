@@ -1,7 +1,7 @@
 """Kern des Pult-Programms, gleich fuer Windows und Raspberry Pi.
 
-Vier Dinge laufen nebeneinander: die Schleife (Geraet, Lampen, Stopp-Taste), die Abfrage des Trackers (jede Sekunde), die
-Befehle und die Live-Werte. So haelt ein langsamer Raumstart weder Lampen noch Abfrage auf."""
+Fuenf Dinge laufen nebeneinander: die Schleife (Geraet, Lampen, Stopp-Taste), die Abfrage des Trackers (jede Sekunde), die
+Befehle, die Fader und die Live-Werte. So haelt ein langsamer Raumstart weder Lampen noch Abfrage auf."""
 
 import collections
 import http.client
@@ -21,7 +21,7 @@ BLINKEN_S = 0.25           # Takt fuer Geraete, die nicht selbst blinken koennen
 LAMPENTEST_S = 0.4         # so lange zeigt der Lampentest jede Farbe
 HINWEIS_S = 0.8            # so lange zeigt eine Taste, dass ein Befehl nicht ausgefuehrt wurde
 
-LIVE_S = 0.1               # hoechstens so oft gehen Live-Werte an den Tracker
+LIVE_S = 0.1               # hoechstens so oft gehen Live-Werte und Fader an den Tracker
 LIVE_MAX = 50              # Ereignisse je Anfrage
 FEHLER_RUHE_S = 300.0      # danach blinkt ohne Verbindung nur noch eine Taste
 
@@ -94,6 +94,9 @@ class Pult:
         self.letzte = None                    # Lampen, Raum an und Belegung der letzten Antwort
         self.live = self.learn = False        # der Tracker will Live-Werte; Lernen laeuft: nichts schalten
         self.live_werte, self.live_da = collections.deque(maxlen=500), threading.Event()
+        self.fader_belegt = set()             # diese Fader regeln im Tracker etwas
+        self.fader_werte, self.fader_da = {}, threading.Event()       # Fader -> neuester Wert, noch nicht gesendet
+        self.fader_neu = True                 # der Tracker soll die Fader neu abholen, weil Bewegungen fehlen koennen
         self.gehalten = {}                    # Stopp-Taste -> seit wann gedrueckt
         self.hinweis = {}                     # Taste -> bis wann sie "nicht ausgefuehrt" zeigt
         self.gezeichnet = {}                  # was das Geraet gerade zeigt
@@ -102,7 +105,7 @@ class Pult:
 
     # ------------------------------------------------------------ Bedienung von aussen
     def start(self):
-        for f in (self._schleife, self._abfragen, self._befehle, self._live_senden):
+        for f in (self._schleife, self._abfragen, self._befehle, self._live_senden, self._fader_senden):
             t = threading.Thread(target=f, daemon=True, name=f.__name__)
             t.start()
             self.faeden.append(t)
@@ -111,6 +114,7 @@ class Pult:
         self.ende.set()
         self.wecken.set()
         self.live_da.set()
+        self.fader_da.set()
         self.auftraege.put(None)
         for t in self.faeden:
             t.join(3)
@@ -171,6 +175,12 @@ class Pult:
             if self.zustand == VERBUNDEN and (self.live or self.learn):
                 self.live_werte.append(e)
                 self.live_da.set()
+            if "fader" in e:                                  # wirkt auch aus dem Dunkeln sofort
+                if self.zustand != VERBUNDEN or self.learn:
+                    self.fader_neu = True
+                elif e["fader"] in self.fader_belegt:
+                    self.fader_werte[e["fader"]] = e["value"]
+                    self.fader_da.set()
             if "key" in e:
                 if not (dunkel and e["down"]):                # ganz dunkel: der erste Druck weckt nur auf
                     self.taste(e["key"], e["down"])
@@ -216,6 +226,40 @@ class Pult:
                 with self.sperre:
                     self.hinweis[nr] = time.monotonic() + HINWEIS_S
             self.wecken.set()                                 # Lampen gleich nachziehen
+
+    # ------------------------------------------------------------ Fader
+    def _fader_weg(self):
+        """Fader nicht mehr senden, bis der Tracker sie wieder nennt. Danach muss er sie neu abholen."""
+        self.fader_belegt, self.fader_neu = set(), True
+        self.fader_werte.clear()
+
+    def _fader_senden(self):
+        while not self.ende.is_set():
+            self.fader_da.wait()
+            self.fader_da.clear()
+            while not self.ende.is_set():
+                with self.sperre:
+                    if not self.fader_werte:
+                        break
+                    cfg, lauf = self.cfg, self.lauf
+                    daten = {"rev": self.rev, "values": {str(n): w for n, w in sorted(self.fader_werte.items())}}
+                    if self.fader_neu:
+                        daten["reset"] = True
+                    self.fader_neu = False
+                    self.fader_werte.clear()
+                beginn = time.monotonic()
+                try:
+                    self.senden(cfg, "/pult/fader", daten, 2.0)
+                except Abgelehnt as exc:
+                    self._abgelehnt(lauf, str(exc))
+                except Exception as exc:                      # nie wiederholen, der Wert ist verloren
+                    logging.info("Faders: %s", exc)
+                    with self.sperre:
+                        self.fader_neu = True
+                        if getattr(exc, "status", 0) in (404, 409) and lauf == self.lauf:          # Belegung geaendert, Lernen oder vMix aus
+                            self._fader_weg()
+                            self.wecken.set()
+                self.ende.wait(max(0.0, LIVE_S - (time.monotonic() - beginn)))
 
     # ------------------------------------------------------------ Live-Werte und Lernen
     def _modus(self, d):
@@ -271,7 +315,8 @@ class Pult:
         self._verwerfen()
 
     def _verwerfen(self):
-        """Gehaltene und wartende Tastendruecke verwerfen"""
+        """Gehaltene und wartende Tastendruecke und Fader verwerfen"""
+        self._fader_weg()
         self.gehalten.clear()
         while True:
             try:
@@ -293,7 +338,7 @@ class Pult:
             self.wecken.clear()
             with self.sperre:
                 cfg, lauf, rev = self.cfg, self.lauf, self.rev
-                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell}
+                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell, "faders": True}
                 if self.midi.port:
                     da = set(self.midi.felder)
                     melden["fields"] = "".join("1" if n in da else "0" for n in range(FELDER))
@@ -338,6 +383,7 @@ class Pult:
                 return
             if neu is not None:
                 self.rev, self.keys = str(neu.get("rev") or ""), neu["keys"]
+                self._fader_weg()
                 self.gehalten.clear()                         # eine schon gedrueckte Taste loest nichts Neues aus
                 logging.info("New layout %s loaded", self.rev)
                 try:
@@ -357,6 +403,13 @@ class Pult:
             # Gehoeren Lampen und Belegung nicht zusammen, bleibt es bis zur naechsten Abfrage dunkel
             self.lampen = lampen.ljust(FELDER, ".") if d.get("rev") == self.rev else "." * FELDER
             self._modus(d)
+            fader = d.get("faders") if d.get("rev") == self.rev and not self.learn else None
+            fader = {n for n in fader if isinstance(n, int) and 0 <= n <= 8} if isinstance(fader, list) else set()
+            if fader - self.fader_belegt:
+                self.fader_neu = True
+            self.fader_belegt = fader
+            for n in [n for n in self.fader_werte if n not in fader]:
+                del self.fader_werte[n]
 
     # ------------------------------------------------------------ Geraet und Lampen
     def bild(self):
@@ -434,6 +487,8 @@ class Pult:
                 logging.info("Device: %s", self.midi.port)
                 self.geraet_zuletzt = self.midi.port
                 self._aktiv()
+                self.fader_neu = True
+                self.fader_werte.clear()
                 self.test_farben, self.test_beginn = list(getattr(self.midi, "testfarben", ())), time.monotonic()
             self.geraet_fehler = ""
         except OSError as exc:

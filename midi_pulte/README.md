@@ -26,7 +26,7 @@ The "Regiepulte" (control desks) page in the tracker always shows 8x8 buttons. I
 
 **Lights that are on and off only:** available buttons stay off, only active ones light up. With single-colour lights, "no connection" and "key rejected" look the same, the program window shows which one it is.
 
-Knobs and faders switch nothing. The faders of the APC mini mk2 are only shown live in the tracker. The **Faderfox PC4** only has knobs and no buttons, so there is no profile for it.
+Knobs and faders are not used. The exception is the APC mini mk2: its faders can control vMix volumes through the tracker. The **Faderfox PC4** only has knobs and no buttons, so there is no profile for it.
 
 ## Device settings
 
