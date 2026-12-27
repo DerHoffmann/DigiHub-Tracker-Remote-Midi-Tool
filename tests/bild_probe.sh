@@ -121,6 +121,7 @@ for n in 1 2 3; do
     [ $n = 3 ] || sleep 12
 done
 bis 170 hoch
+pruefe "fester Benutzer auch nach mehreren Starts" anmeldung; grep -E ":/bin/bash$" "$R/etc/passwd"
 pruefe "dreimal gezaehlt" bis 20 sh -c "grep -qx 3 $R/var/lib/digihub-box/starts"
 pruefe "Rettung: Hotspot wieder mit dem Startpasswort" bis 15 handy_an digihub-setup || log
 rm -f "$K"
