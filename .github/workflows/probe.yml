@@ -1,0 +1,20 @@
+name: Probe
+on:
+  push:
+    branches: [pi-image]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          uname -r; ls /dev/kvm || true
+          sudo modprobe mac80211_hwsim && echo HWSIM DA || true
+          find /lib/modules/$(uname -r) | grep -E "80211" || true
+          sudo apt-get update -q >/dev/null
+          apt-cache search --names-only '^linux-(modules|image|headers|source|buildinfo).*(7\.0\.0|azure)' | grep -v -E 'fde|unsigned' | tail -40
+          grep -E "CFG80211|MAC80211|WLAN=|WIRELESS=" /boot/config-$(uname -r)

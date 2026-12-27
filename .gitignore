@@ -1,6 +1,7 @@
 venv/
 build/
 dist-linux/
+dist-raspberry/
 dist/
 __pycache__/
 # enthaelt den Schluessel im Klartext
