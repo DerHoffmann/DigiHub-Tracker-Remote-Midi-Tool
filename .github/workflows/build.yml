@@ -133,7 +133,7 @@ jobs:
           name: raspberry-pi
           path: packages
       - name: Build the image
-        run: mkdir image && sudo bash linux/bild_bauen.sh packages/*_linux_aarch64.tar.gz image
+        run: mkdir image && sudo ROH=1 bash linux/bild_bauen.sh packages/*_linux_aarch64.tar.gz image
       - name: Boot it in a container with simulated Wi-Fi
         run: |
           sudo apt-get update -q

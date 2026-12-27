@@ -23,7 +23,7 @@ LIB=$(python3 -c "import sys; print('libpython%d.%d' % sys.version_info[:2])")  
 python3 -c "import ctypes, sysconfig; ctypes.CDLL(sysconfig.get_config_var('INSTSONAME'))" 2>/dev/null || need+=("$LIB")
 if [ ${#need[@]} -gt 0 ]; then
     echo "Missing: ${need[*]}"
-    sudo apt-get install -y "${need[@]}"
+    $([ "$(id -u)" = 0 ] || echo sudo) apt-get install -y "${need[@]}"
 fi
 
 echo "[2/4] Tests..."

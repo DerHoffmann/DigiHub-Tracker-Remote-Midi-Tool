@@ -16,6 +16,7 @@ hat() { api "$1" "${3:-}" | grep -q "$2"; }
 cp --sparse=always "$1" "$W/probe.img"
 LOOP=$(losetup -fP --show "$W/probe.img"); udevadm settle
 mount "${LOOP}p2" "$R"
+sed -i "/PARTUUID/d" "$R/etc/fstab"                        # the card is not there in the container
 modprobe mac80211_hwsim radios=2 || { echo "FEHLER kein nachgestelltes WLAN"; exit 1; }
 sleep 1
 P=($(ls /sys/class/ieee80211 | sort)); echo "Funk: ${P[*]}"
@@ -59,7 +60,7 @@ log() { echo "--- Protokoll"; im journalctl --no-pager -b -u digihub-box -u digi
 
 ADR=10.42.0.1
 starten
-pruefe "System faehrt hoch" bis 60 sh -c 'systemd-run -q -M probe --pipe --wait systemctl is-active digihub-box 2>/dev/null | grep -qx active'
+pruefe "System faehrt hoch" bis 60 sh -c 'systemd-run -q -M probe --pipe --wait systemctl is-active digihub-box 2>/dev/null | grep -qx active' || { tail -80 "$W/konsole.log"; im systemctl list-jobs; log; exit 1; }
 pruefe "Starts gezaehlt" sh -c "grep -qx 1 $R/var/lib/digihub-box/starts"
 pruefe "Handy am Hotspot mit dem Startpasswort" bis 12 handy_an digihub-setup || log 120
 echo "Hotspot: ${SSID:-}"
