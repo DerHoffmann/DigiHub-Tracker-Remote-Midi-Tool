@@ -6,6 +6,8 @@ Wants=network-online.target
 [Service]
 User=digihub-pult
 Group=audio
+# video: may ask the Raspberry Pi for undervoltage
+SupplementaryGroups=video
 WorkingDirectory=/opt/digihub-pult
 Environment=DIGIHUB_PULT_ORDNER=/var/lib/digihub-pult
 Environment=PYTHONUNBUFFERED=1

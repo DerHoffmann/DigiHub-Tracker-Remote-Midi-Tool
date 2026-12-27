@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from midi_pulte import PULTE, profil_fuer  # noqa: E402
-from pult import einrichten, kern, konfig, update, usb, warten  # noqa: E402
+from pult import diagnose, einrichten, kern, konfig, update, usb, warten  # noqa: E402
 from pult.midi import Midi  # noqa: E402
 
 if konfig.MAC:                                                                      # die Tests sollen nichts im Schluesselbund hinterlassen
@@ -147,6 +147,24 @@ class Programm(unittest.TestCase):
         a = time.time()
         self.assertTrue(bis(lambda: self.t.befehle == [(1, "a", True)]))
         self.assertGreaterEqual(time.time() - a, 0.95)
+
+    def test_diagnose_in_jeder_meldung_und_ohne_zu_bremsen(self):
+        self.assertTrue(bis(lambda: self.t.gemeldet.get("sys", {}).get("os") in ("windows", "mac", "linux", "raspberry")))
+        self.assertIsInstance(self.t.gemeldet["sys"]["uptime"], int)
+        self.p.rechner = ("anderes", {"os": "linux", "usb_ma": 100})
+        self.p.geraet_fehler = "belegt" * 99
+        self.assertTrue(bis(lambda: self.t.gemeldet["sys"].get("error")))
+        self.assertEqual(self.t.gemeldet["sys"], {"os": "linux", "error": ("belegt" * 99)[:200]})          # Strom eines anderen Geraets nicht melden
+
+    def test_haengende_oder_kaputte_diagnose_stoert_nicht(self):
+        for lesen in (lambda _: time.sleep(4), mock.Mock(side_effect=RuntimeError("kaputt"))):
+            with mock.patch.object(diagnose, "lesen", lesen):
+                p = kern.Pult(FakeMidi(), {"ip": "127.0.0.1", "port": self.t.server_address[1], "midi": "", "schluessel": "geheim"})
+                a = time.monotonic()
+                p.start()
+                self.assertTrue(bis(lambda: p.zustand == kern.VERBUNDEN, 2))
+                self.assertLess(time.monotonic() - a, 2)
+                threading.Thread(target=p.stop, daemon=True).start()
 
     def test_ohne_verbindung_wird_nichts_nachgeholt(self):
         self.t.status = 503
@@ -706,6 +724,24 @@ class Update(unittest.TestCase):
 
 class MidiPulte(unittest.TestCase):
     # Anschluss, Zahl der Tasten, erste und letzte Taste als MIDI-Nachricht
+    def test_diagnose_am_raspberry_pi(self):
+        usb = "/sys/devices/usb1/1-1"
+        dateien = {"/proc/device-tree/model": "Raspberry Pi 3 Model B Rev 1.2", "/etc/os-release": 'NAME="Debian"\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n', "/proc/uptime": "3600.52 100.1",
+                   "/sys/class/thermal/thermal_zone0/temp": "51234", usb + "/product": "APC mini mk2", usb + "/bMaxPower": "100mA"}
+        def suchen(muster):
+            return ["/sys/class/sound/card1/device"] if "sound" in muster else []
+        erwartet = {"os": "raspberry", "name": "Debian GNU/Linux 13 (trixie)", "board": "Raspberry Pi 3 Model B Rev 1.2", "uptime": 3600, "temp": 51.2}
+        with mock.patch.object(diagnose, "_text", lambda p: dateien.get(p.replace("\\", "/"), "")), mock.patch.object(diagnose.glob, "glob", suchen), \
+                mock.patch.object(diagnose.os.path, "realpath", lambda _: usb + "/1-1:1.0"), mock.patch.object(diagnose, "_befehl") as befehl:
+            befehl.return_value = "throttled=0x50000\n"
+            self.assertEqual(diagnose._linux("APC mini mk2:APC mini mk2 Control"), {**erwartet, "volt_low": False, "volt_was": True, "usb_ma": 100})
+            befehl.return_value = "throttled=0x50005\n"
+            self.assertEqual(diagnose._linux(""), {**erwartet, "volt_low": True, "volt_was": True})
+            befehl.return_value = "Can't open device file: /dev/vcio"                           # nicht ermittelbar: weglassen
+            self.assertEqual(diagnose._linux("Anderes"), erwartet)
+            dateien.clear()
+            self.assertEqual(diagnose._linux("x"), {"os": "linux"})
+
     GERAETE = {
         "apc_mini_mk2": ("APC mini mk2", 80, (0, [0x90, 56, 127]), (63, [0x90, 7, 127]), (64, [0x90, 112, 127]), (71, [0x90, 119, 127]),
                          (72, [0x90, 100, 127]), (79, [0x90, 107, 127])),

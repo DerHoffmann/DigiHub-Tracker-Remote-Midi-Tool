@@ -1,7 +1,7 @@
 """Kern des Pult-Programms, gleich fuer Windows und Raspberry Pi.
 
-Fuenf Dinge laufen nebeneinander: die Schleife (Geraet, Lampen, Stopp-Taste), die Abfrage des Trackers (jede Sekunde), die
-Befehle, die Fader und die Live-Werte. So haelt ein langsamer Raumstart weder Lampen noch Abfrage auf."""
+Sechs Dinge laufen nebeneinander: die Schleife (Geraet, Lampen, Stopp-Taste), die Abfrage des Trackers (jede Sekunde), die
+Befehle, die Fader, die Live-Werte und die Diagnose. So haelt ein langsamer Raumstart weder Lampen noch Abfrage auf."""
 
 import collections
 import http.client
@@ -11,7 +11,7 @@ import queue
 import threading
 import time
 
-from pult import PULT_VERSION, konfig, warten
+from pult import PULT_VERSION, diagnose, konfig, warten
 
 ABFRAGE_S = 1.0            # Abstand der Statusabfragen
 HALTEN_S = 1.0             # so lange muss Stopp gehalten werden
@@ -21,6 +21,7 @@ BLINKEN_S = 0.25           # Takt fuer Geraete, die nicht selbst blinken koennen
 LAMPENTEST_S = 0.4         # so lange zeigt der Lampentest jede Farbe
 HINWEIS_S = 0.8            # so lange zeigt eine Taste, dass ein Befehl nicht ausgefuehrt wurde
 
+DIAGNOSE_S = 10.0          # so oft werden die Angaben zum Rechner neu gelesen
 LIVE_S = 0.1               # hoechstens so oft gehen Live-Werte und Fader an den Tracker
 LIVE_MAX = 50              # Ereignisse je Anfrage
 FEHLER_RUHE_S = 300.0      # danach leuchtet ohne Verbindung nur noch die Mitte ab und zu auf
@@ -103,11 +104,12 @@ class Pult:
         self.hinweis = {}                     # Taste -> bis wann sie "nicht ausgefuehrt" zeigt
         self.gezeichnet = {}                  # was das Geraet gerade zeigt
         self.lauf = 0                         # steigt bei neuen Einstellungen: alte Antworten gelten dann nicht mehr
+        self.rechner = ("", {})               # Angaben zum Rechner und der MIDI-Anschluss, zu dem sie gehoeren
         self.faeden = []
 
     # ------------------------------------------------------------ Bedienung von aussen
     def start(self):
-        for f in (self._schleife, self._abfragen, self._befehle, self._live_senden, self._fader_senden):
+        for f in (self._schleife, self._abfragen, self._befehle, self._live_senden, self._fader_senden, self._diagnose):
             t = threading.Thread(target=f, daemon=True, name=f.__name__)
             t.start()
             self.faeden.append(t)
@@ -307,6 +309,23 @@ class Pult:
                     logging.exception("Live")
                 self.ende.wait(max(0.0, LIVE_S - (time.monotonic() - beginn)))
 
+    # ------------------------------------------------------------ Diagnose
+    def _diagnose(self):
+        while not self.ende.is_set():
+            port = self.midi.port
+            try:
+                self.rechner = port, diagnose.lesen(port)
+            except Exception as exc:                          # nur Anzeige im Tracker, darf nie stoeren
+                logging.info("Diagnosis: %s", exc)
+            self.ende.wait(DIAGNOSE_S)
+
+    def _sys(self):
+        port, werte = self.rechner
+        out = {k: v for k, v in werte.items() if k != "usb_ma" or port == self.midi.port}
+        if self.geraet_fehler:
+            out["error"] = self.geraet_fehler[:200]
+        return out
+
     # ------------------------------------------------------------ Tracker abfragen
     def _getrennt(self, zustand, meldung):
         if zustand != self.zustand:
@@ -341,7 +360,7 @@ class Pult:
             self.wecken.clear()
             with self.sperre:
                 cfg, lauf, rev = self.cfg, self.lauf, self.rev
-                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell, "faders": True}
+                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell, "faders": True, "sys": self._sys()}
                 if self.midi.port:
                     da = set(self.midi.felder)
                     melden["fields"] = "".join("1" if n in da else "0" for n in range(FELDER))
