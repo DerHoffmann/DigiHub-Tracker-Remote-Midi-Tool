@@ -713,6 +713,7 @@ class MidiPulte(unittest.TestCase):
         "apc40_mk2": ("APC40 mkII", 40, (0, [0x90, 32, 127]), (39, [0x90, 7, 127])),
         "apc40": ("Akai APC40", 40, (0, [0x90, 53, 127]), (39, [0x97, 57, 127])),
         "launchpad_x": ("MIDIIN2 (LPX MIDI)", 64, (0, [0x90, 81, 90]), (63, [0x90, 18, 90])),
+        "ableton_push": ("MIDIIN2 (Ableton Push)", 64, (0, [0x90, 92, 90]), (63, [0x90, 43, 90])),
         "launch_control": ("Launch Control", 8, (0, [0x98, 9, 127]), (7, [0x98, 28, 127])),
         "launch_control_xl": ("Launch Control XL", 16, (0, [0x98, 41, 127]), (15, [0x98, 92, 127])),
         "launch_control_xl3": ("MIDIIN2 (LCXL3 1 MIDI)", 16, (0, [0xB0, 37, 127]), (15, [0xB0, 52, 127])),
@@ -724,6 +725,13 @@ class MidiPulte(unittest.TestCase):
         "faderfox_uc4": ("Faderfox UC4", 8, (0, [0x90, 64, 127]), (7, [0x90, 71, 127])),
         "faderfox_ec4": ("Faderfox EC4", 16, (0, [0x90, 0, 127]), (27, [0x90, 15, 127])),
     }
+
+    def test_push_nur_erste_generation_und_user_anschluss(self):
+        from midi_pulte import ableton_push as p
+        for port, ja in (("MIDIIN2 (Ableton Push)", 1), ("Ableton Push User Port", 1), ("Ableton Push:Ableton Push MIDI 2", 1), ("Ableton Push", 0), ("Ableton Push:Ableton Push MIDI 1", 0),
+                         ("MIDIIN2 (Ableton Push 2)", 0), ("Ableton Push 2 User Port", 0), ("Ableton Push 3:Ableton Push 3 MIDI 2", 0)):
+            self.assertEqual(p.passt(port), bool(ja), port)
+        self.assertEqual([p.taste(m) for m in ([0x90, 92, 15], [0x80, 92, 0], [0x90, 92, 25])], [None, (0, False), (0, True)])       # nur gestreift
 
     def test_jedes_pult(self):
         self.assertEqual({p.__name__.split(".")[-1] for p in PULTE}, set(self.GERAETE))

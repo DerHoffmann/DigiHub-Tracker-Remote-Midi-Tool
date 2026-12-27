@@ -8,7 +8,7 @@
 [![Open issues](https://img.shields.io/github/issues/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool?label=issues)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/issues)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Raspberry%20Pi%20%7C%20Linux-blue)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![MIDI desks](https://img.shields.io/badge/MIDI%20desks-15-8A2BE2)](midi_pulte/README.md)
+[![MIDI desks](https://img.shields.io/badge/MIDI%20desks-16-8A2BE2)](midi_pulte/README.md)
 
 | Branch | Build | Last commit | What it is |
 |---|---|---|---|
@@ -16,7 +16,7 @@
 | [`pi-image`](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/tree/pi-image) | [![Build pi-image](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml/badge.svg?branch=pi-image)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml?query=branch%3Api-image) | [![Last commit pi-image](https://img.shields.io/github/last-commit/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/pi-image?label=)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/commits/pi-image) | In development: ready-made SD card for the Raspberry Pi with hotspot, setup page and OLED display |
 | [`mac-version`](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/tree/mac-version) | [![Build mac-version](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml/badge.svg?branch=mac-version)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml?query=branch%3Amac-version) | [![Last commit mac-version](https://img.shields.io/github/last-commit/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/mac-version?label=)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/commits/mac-version) | First macOS version, already part of `main` |
 
-Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. What the buttons do is set centrally in the tracker. The Akai APC mini mk2 is the best fit, 14 more devices are listed in [midi_pulte/README.md](midi_pulte/README.md).
+Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. What the buttons do is set centrally in the tracker. The Akai APC mini mk2 is the best fit, 15 more devices are listed in [midi_pulte/README.md](midi_pulte/README.md).
 
 **Requirement:** the tracker needs the `/pult/...` endpoints described in [INTERFACE.md](INTERFACE.md). Without them the program reports "No connection".
 
