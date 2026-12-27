@@ -20,6 +20,17 @@ Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. 
 
 **Requirement:** the tracker needs the `/pult/...` endpoints described in [INTERFACE.md](INTERFACE.md). Without them the program reports "No connection".
 
+## Download
+
+Everything is on the page of the **[latest release](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest)**, under **Assets**.
+
+| Device | File | Installation |
+|---|---|---|
+| **Raspberry Pi, ready-made SD card** (easiest) | `..._raspberry-pi.img.xz` | [Write it to an SD card, set it up with your phone](#raspberry-pi-image) |
+| Windows | `..._Setup_<version>.exe` | [Run the setup](#windows) |
+| Mac with Apple silicon | `..._mac_arm64.dmg` | [Drag it to Applications](#mac) |
+| Raspberry Pi or Linux that is already set up | no download needed | [Two commands in the terminal](#raspberry-pi-and-linux) |
+
 ## Windows
 
 Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rights needed) or start `DigiHub-Tracker-Remote-Midi-Tool.exe` directly. The window is in German on a German Windows and in English everywhere else.
@@ -55,10 +66,15 @@ Settings and log are in `~/Library/Application Support/DigiHub-Tracker-Remote-Mi
 
 A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a phone and without a terminal. On a real Raspberry Pi 3B+ it starts and the page can be reached in the network. The OLED display and scanning the code are not confirmed there yet.
 
-1. Write `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` to an SD card with the [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**, no need to unpack it). Copying the file onto the card is not enough.
-2. Start the Raspberry Pi. After a minute or two it opens the hotspot `DigiHub-Midi-....`, password `digihub-setup`.
-3. Join it with your phone. The setup page opens by itself, otherwise open `http://10.42.0.1`.
-4. Choose a password, scan the code in the tracker under Remote MIDI (needs a tracker version that shows it) or import its `pult.json`, then choose your Wi-Fi. The hotspot turns off.
+**You need:** a Raspberry Pi with its power supply, an SD card with at least 8 GB and a phone. **Everything on the SD card is erased.**
+
+1. Download `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` from the [latest release](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest) (about 590 MB, no need to unpack it).
+2. Write it to the SD card with one of these programs. Copying the file onto the card is not enough.
+   - [balenaEtcher](https://etcher.balena.io/): **Flash from file**, choose the SD card, **Flash!**
+   - [Raspberry Pi Imager](https://www.raspberrypi.com/software/): choose **Use custom** as the operating system, then the SD card. Skip its additional settings, they are not needed.
+3. Put the card into the Raspberry Pi, plug in the MIDI desk and then the power. After a minute or two it opens the hotspot `DigiHub-Midi-....`, password `digihub-setup`.
+4. Join it with your phone. The setup page opens by itself, otherwise open `http://10.42.0.1`.
+5. Choose a password, scan the code in the tracker under Remote MIDI (needs a tracker version that shows it) or import its `pult.json`, then choose your Wi-Fi. The hotspot turns off.
 
 Afterwards the page is at `http://digihub-midi.local` in the same network. With a **LAN cable** the device gets its address by DHCP and the page works there, too.
 
