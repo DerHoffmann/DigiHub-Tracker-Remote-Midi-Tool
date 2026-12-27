@@ -95,6 +95,9 @@ try:
     pruefe("Lampen aus", bis(lambda: geraet.led.get(56, (0, 1))[1] == 0 and geraet.led.get(57, (0, 1))[1] == 0, 3))
 
     # wie beim Anmelden: minimiert, der zweite Start holt es hervor
+    for p in prozesse():                                     # haengt es, soll der naechste Teil trotzdem echt sein
+        os.kill(int(p), 9)
+    time.sleep(1)
     t.gemeldet, starter = {}, subprocess.Popen([EXE, "--minimized"])
     pruefe("Start minimiert verbindet", bis(lambda: t.gemeldet.get("device") == NAME, 60))
     time.sleep(2)

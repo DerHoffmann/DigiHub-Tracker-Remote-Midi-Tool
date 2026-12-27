@@ -5,6 +5,7 @@ Der Hauptfaden gehoert dem Fenster (pywebview). Was die Oberflaeche anfasst, lae
 import os
 import plistlib
 import sys
+import threading
 
 DIENST = "DigiHub-Tracker-Remote-Midi-Tool"
 KENNUNG = "io.github.derhoffmann.digihub-midi"            # wie in build_mac.sh
@@ -94,14 +95,14 @@ def verbinden(oeffnen, zweiter_start, aufraeumen):
             return AppKit.NSTerminateNow
 
         def applicationShouldHandleReopen_hasVisibleWindows_(self, _app, _sichtbar):
-            oeffnen()
+            threading.Thread(target=oeffnen, daemon=True).start()
             return False
 
         def applicationSupportsSecureRestorableState_(self, _app):
             return True
 
         def zweiterStart_(self, _von):
-            zweiter_start()
+            threading.Thread(target=zweiter_start, daemon=True).start()          # wartet auf die Seite, das darf der Hauptfaden nicht
 
         def anlegen(self):
             AppKit.NSApplication.sharedApplication().setDelegate_(self)
