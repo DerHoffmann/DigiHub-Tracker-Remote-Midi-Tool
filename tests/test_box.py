@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pult import box, einrichten, konfig  # noqa: E402
+from pult import anzeige, box, einrichten, konfig  # noqa: E402
 
 GUT = '{"ip": "10.0.0.7", "port": 8101, "schluessel": "geheim-1", "name": "Saal"}'
 
@@ -109,7 +109,7 @@ class BoxTest(unittest.TestCase):
     # ---------------------------------------------------- Weboberflaeche
     def test_ohne_anmeldung_geht_nichts(self):
         self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": True})
-        for was in ("stand", "tracker", "wlan", "suchen", "neustart", "fertig", "update", "update_suchen", "wlan_vergessen"):
+        for was in ("stand", "tracker", "wlan", "suchen", "neustart", "fertig", "update", "update_suchen", "wlan_vergessen", "display"):
             self.api(was, status=401)
         self.einrichten()
         self.keks = ""
@@ -231,6 +231,62 @@ class BoxTest(unittest.TestCase):
             self.api("passwort", {"passwort": "noch-eins-1"}, status=401)           # nur einmal
         self.assertTrue(self.netz.ablage.passwort_stimmt("neues-passwort"))
         self.assertEqual(konfig.laden()["schluessel"], "geheim-1")                  # die Einstellungen bleiben
+
+    # ---------------------------------------------------- Display
+    def test_display_zeigt_nie_das_eigene_passwort(self):
+        self.netz.schritt()
+        self.assertIn("PW: " + box.STARTPASSWORT, [z[1] for z in anzeige.inhalt(*self.box.anzeige())])
+        self.api("passwort", {"passwort": "mein-passwort", "sprache": "en"})
+        self.assertIn("PW: " + box.STARTPASSWORT, [z[1] for z in anzeige.inhalt(*self.box.anzeige())])      # er laeuft noch damit
+        self.netz.hotspot_an()
+        texte = [z[1] for z in anzeige.inhalt(*self.box.anzeige())]
+        self.assertIn("PW: your own password", texte)
+        self.assertNotIn("mein-passwort", " ".join(texte))
+        self.assertEqual((self.api("display", {"typ": "x"}), self.api("display", {"typ": "sh1106"})), ({"fehler": "speichern"}, {"ok": True}))
+        self.assertEqual(self.api("stand")["display"], "sh1106")
+
+    def test_display_dimmt_nach_3_minuten(self):
+        netz, pult, oled = {"lan": "192.168.1.50", "wlan": "", "hotspot": ""}, {"zustand": "verbunden", "raum": "1", "geraet": "APC"}, mock.Mock()
+        a = anzeige.Anzeige(lambda: (netz, pult, True, ""), lambda: "auto", lambda typ: oled)
+        def nach(s):
+            oled.reset_mock()
+            with mock.patch.object(anzeige.time, "monotonic", return_value=1000.0 + s):
+                a.schritt()
+            return [c.args[0] for c in oled.dimmen.call_args_list]
+        self.assertEqual([nach(0), nach(179), nach(181), nach(400)], [[], [], [True], []])
+        pult["zustand"] = "getrennt"                                                # eine Stoerung macht hell und bleibt hell
+        self.assertEqual([nach(401), nach(900)], [[False], []])
+        pult["zustand"] = "verbunden"
+        self.assertEqual([nach(901), nach(1000), nach(1090)], [[], [], [True]])
+
+    def test_display_bekommt_das_richtige_bild(self):
+        """Ein nachgebildeter Displayspeicher: was ankommt, muss das gemalte Bild sein, beim SH1106 zwei Spalten weiter"""
+        for status, typ, rand in ((0x43, "ssd1306", 0), (0x48, "sh1106", 2)):
+            speicher, ort = [bytearray(132) for _ in range(8)], [0, 0]
+            def schreiben(fd, b):
+                if b[0] == 0x40:
+                    speicher[ort[0]][ort[1]:ort[1] + len(b) - 1] = b[1:]
+                elif b[1] & 0xF0 == 0xB0:
+                    ort[:] = [b[1] & 15, b[2] | (b[3] & 15) << 4]
+                return len(b)
+            with mock.patch.dict(sys.modules, fcntl=mock.Mock()), mock.patch.object(anzeige, "os", mock.Mock(
+                    open=mock.Mock(return_value=9), read=mock.Mock(return_value=bytes([status])), write=mock.Mock(side_effect=schreiben))) as o:
+                d = anzeige.Oled()
+                bild = anzeige.malen(anzeige.inhalt({"lan": "192.168.1.50"}, {"zustand": "verbunden", "raum": "1"}), 1)
+                d.zeigen(bild)
+                self.assertEqual((d.typ, b"".join(bytes(s[rand:rand + 128]) for s in speicher)), (typ, bild))
+                o.write.reset_mock()
+                d.zeigen(bild)
+                o.write.assert_not_called()                                         # unveraendert: nichts senden
+
+    def test_display_fehlt_oder_wird_abgezogen(self):
+        self.assertEqual(len(anzeige.SCHRIFT), 95 * 5)
+        oeffnen = mock.Mock(side_effect=OSError("nichts da"))
+        a = anzeige.Anzeige(lambda: ({}, {}, True, ""), lambda: "auto", oeffnen)
+        with mock.patch.object(anzeige.time, "sleep", side_effect=[None, None, SystemExit]), self.assertRaises(SystemExit):
+            a.laufen()
+        self.assertEqual(oeffnen.call_count, 1)                                     # nicht staendig suchen
+        self.assertEqual(len(anzeige.malen([(0, "ÄÖÜ€" * 9, True), (7, "x" * 40, False)], 2)), 1024)
 
     def test_stand_vom_dienst(self):
         p = mock.Mock(sperre=threading.RLock())

@@ -58,6 +58,7 @@ Afterwards the page is at `http://digihub-midi.local` in the same network. With 
 
 - **Hotspot again:** if there is no network for a minute, the hotspot comes back with your own password.
 - **Password forgotten or locked out:** unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password `digihub-setup` and lets you choose a new password. Your settings are kept.
+- **Small display (optional):** an I²C OLED with 128×64 pixels, SSD1306 (0.96″) or SH1106 (1.3″), is found automatically and shows the connection, room, desk and IP address, or the hotspot and its start password. Wiring: VCC to pin 1 (3.3 V), SDA to pin 3, SCL to pin 5, GND to pin 6, with the power off. It dims after 3 minutes with a good connection and gets bright again when something changes. If the picture is shifted, choose the type on the page.
 - The hotspot only leads to this page, not into your LAN. The page is not encrypted (HTTP), so use it in your own network only.
 - SSH is off and there is no preset user. Updates of this program are on the page, the operating system does not update itself.
 

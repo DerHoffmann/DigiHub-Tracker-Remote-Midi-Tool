@@ -18,7 +18,7 @@ import threading
 import time
 import urllib.request
 
-from pult import PULT_VERSION, einrichten, konfig, update
+from pult import PULT_VERSION, anzeige, einrichten, konfig, update
 
 ORDNER = os.environ.get("DIGIHUB_BOX_ORDNER", "/var/lib/digihub-box")
 STARTS = os.path.join(ORDNER, "starts")                    # zaehlt linux/box/starts.sh ganz frueh beim Hochfahren
@@ -81,6 +81,10 @@ class Ablage:
     def land(self):
         return self.d.get("land") if self.d.get("land") in LAENDER else "DE"
 
+    @property
+    def display(self):
+        return self.d.get("display") if self.d.get("display") in anzeige.TYPEN else "auto"
+
     def setzen(self, **neu):
         self.d.update(neu)
         konfig.datei_schreiben(os.path.join(ORDNER, "box.json"), self.d)
@@ -96,6 +100,7 @@ class Netz:
         self.sperre = threading.RLock()                    # nur einer stellt am WLAN
         self.karte = ""
         self.hotspot, self.hotspot_seit = False, 0.0
+        self.hotspot_start = False                         # der Hotspot laeuft gerade mit dem Startpasswort
         self.netz_zuletzt = time.monotonic()
         self.liste, self.taetig, self.fehler = [], "", ""
         self.rettung = self._starts() >= RETTUNG_AB
@@ -183,6 +188,7 @@ class Netz:
             if code == 0:
                 code, text = self.nm("-w", "30", "con", "up", HOTSPOT, zeit=45)
             self.hotspot, self.hotspot_seit = code == 0, time.monotonic()
+            self.hotspot_start = passwort == STARTPASSWORT
             if code:
                 logging.warning("Hotspot: %s", text.strip()[-300:])
             else:
@@ -376,14 +382,9 @@ class Box:
 
     # Aufgaben
     def stand(self):
-        c = konfig.laden()
-        try:
-            with open(STAND, encoding="utf-8") as f:
-                pult = json.load(f)
-        except (OSError, ValueError):
-            pult = {}
+        c, pult = konfig.laden(), pult_stand()
         return {"version": PULT_VERSION, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult,
-                "netz": self.netz.stand(), "laender": LAENDER, "adresse": ADRESSE, "update": aktiv("digihub-update")}
+                "netz": self.netz.stand(), "laender": LAENDER, "adresse": ADRESSE, "update": aktiv("digihub-update"), "display": self.ablage.display}
 
     def tracker(self, d):
         alt = konfig.laden()
@@ -418,6 +419,15 @@ class Box:
         self.netz.taetig = ssid
         threading.Thread(target=self.netz.verbinden, args=(ssid, pw, land if land in LAENDER else self.netz.ablage.land), daemon=True).start()
 
+    def display(self, d):
+        if d.get("typ") not in anzeige.TYPEN:
+            raise Fehler("speichern")
+        self.ablage.setzen(display=d["typ"])
+
+    def anzeige(self):
+        """Fuer das Display. Das Startpasswort nur, solange der Hotspot es wirklich benutzt"""
+        return self.netz.stand(), pult_stand(), self.ablage.d.get("sprache", "de") == "de", STARTPASSWORT if self.netz.hotspot_start else ""
+
     def neustart(self):
         starts_loeschen()                                  # soll nicht als kurzer Start zaehlen
         threading.Timer(1.0, lambda: ausfuehren("systemctl", "reboot")).start()
@@ -446,6 +456,15 @@ class Box:
         if code:
             logging.warning("Update: %s", text)
             raise Fehler("update")
+
+
+def pult_stand():
+    try:
+        with open(STAND, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 def aktiv(dienst):
@@ -528,6 +547,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                 k = box.anmelden(str(d.get("passwort") or ""))
             elif drin or box.offen(ip):
                 k = box.passwort(str(d.get("passwort") or ""))
+                box.ablage.setzen(sprache="de" if d.get("sprache") == "de" else "en")
             else:
                 return self.antwort(401)
             return self.json({"ok": True}, Set_Cookie=f"sitzung={k}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SITZUNG_S}")
@@ -539,7 +559,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             return self.json({"version": box.update_suchen()})
         if was == "/api/suchen":
             return self.json({"netze": box.netz.suchen()})
-        if was in ("/api/tracker", "/api/wlan"):
+        if was in ("/api/tracker", "/api/wlan", "/api/display"):
             getattr(box, was[5:])(d)
         elif was in ("/api/neustart", "/api/fertig", "/api/update"):
             getattr(box, was[5:])()
@@ -582,5 +602,6 @@ def starten():
     os.makedirs(ORDNER, mode=0o700, exist_ok=True)
     box = Box()
     threading.Thread(target=box.netz.ueberwachen, daemon=True).start()
+    threading.Thread(target=anzeige.Anzeige(box.anzeige, lambda: box.ablage.display).laufen, daemon=True).start()
     logging.info("Web interface on port 80, version %s", PULT_VERSION)
     Server(box).serve_forever()

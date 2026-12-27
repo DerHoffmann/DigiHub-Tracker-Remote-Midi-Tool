@@ -63,6 +63,10 @@ printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=20M\n' > "$R/etc/systemd/jour
 mkdir -p "$R/etc/rpi/swap.conf.d"
 printf '[Main]\nMechanism=zram\n' > "$R/etc/rpi/swap.conf.d/digihub.conf"
 im systemctl mask apt-daily.timer apt-daily-upgrade.timer man-db.timer NetworkManager-wait-online.service
+# I2C for the small OLED display
+sed -i 's/^#\?dtparam=i2c_arm=.*/dtparam=i2c_arm=on/' "$R/boot/firmware/config.txt"
+grep -q '^dtparam=i2c_arm=on' "$R/boot/firmware/config.txt" || printf '\n[all]\ndtparam=i2c_arm=on\n' >> "$R/boot/firmware/config.txt"
+echo i2c-dev > "$R/etc/modules-load.d/digihub-i2c.conf"
 # radio: allowed in Germany until another country is chosen on the page
 grep -q ieee80211_regdom "$R/boot/firmware/cmdline.txt" || sed -i '1s/$/ cfg80211.ieee80211_regdom=DE/' "$R/boot/firmware/cmdline.txt"
 im apt-get clean
@@ -70,7 +74,7 @@ rm -rf "$R"/var/lib/apt/lists/* "$R"/etc/ssh/ssh_host_* "$R"/var/log/journal/*
 : > "$R/etc/machine-id"                                # every device gets its own
 rm -f "$R/etc/resolv.conf"; mv "$W/resolv.conf" "$R/etc/resolv.conf" 2>/dev/null || true
 echo "--- for the log"
-cat "$R/boot/firmware/cmdline.txt"; ls "$R/boot/firmware" | tr '\n' ' '; echo; ls "$R/etc/rpi" "$R/etc/cloud/cloud.cfg.d" 2>/dev/null || true
+grep i2c "$R/boot/firmware/config.txt"; cat "$R/boot/firmware/cmdline.txt"; ls "$R/boot/firmware" | tr '\n' ' '; echo; ls "$R/etc/rpi" "$R/etc/cloud/cloud.cfg.d" 2>/dev/null || true
 im systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' | tr '\n' ' '; echo
 im systemctl is-enabled ssh || true
 df -h "$R" | tail -1
