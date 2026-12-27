@@ -72,6 +72,10 @@ hoch() { systemctl -q -M probe is-active digihub-box 2>/dev/null; }
 pruefe "System faehrt hoch" bis 170 hoch || { tail -80 "$W/konsole.log"; im systemctl list-jobs; log; exit 1; }
 im journalctl --no-pager -b | grep -iE "timed out|expecting device|dependency failed|failed" | head -20
 im systemd-analyze critical-chain digihub-box.service --no-pager | head -20
+anmeldung() { im perl -e '$h=(getpwnam("digihub"))[1]; exit !(length($h) > 9 && crypt("digihub-setup",$h) eq $h)'; }
+pruefe "fester Benutzer mit Startpasswort" anmeldung
+keine_frage() { [ "$(im systemctl is-enabled userconfig.service)" = masked ] && [ "$(im systemctl is-enabled getty@tty1.service)" = enabled ]; }
+pruefe "keine Frage nach einem Benutzer" keine_frage
 pruefe "Starts gezaehlt" sh -c "grep -qx 1 $R/var/lib/digihub-box/starts"
 pruefe "Handy am Hotspot mit dem Startpasswort" bis 12 handy_an digihub-setup || log 120
 echo "Hotspot: ${SSID:-}"

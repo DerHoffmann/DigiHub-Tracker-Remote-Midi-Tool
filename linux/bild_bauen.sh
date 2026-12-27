@@ -57,6 +57,15 @@ sed -i 's/^127\.0\.1\.1.*/127.0.1.1\tdigihub-midi/' "$R/etc/hosts"
 grep -q digihub-midi "$R/etc/hosts" || printf '127.0.1.1\tdigihub-midi\n' >> "$R/etc/hosts"
 if [ -d "$R/etc/cloud/cloud.cfg.d" ]; then printf 'preserve_hostname: true\nmanage_etc_hosts: false\n' > "$R/etc/cloud/cloud.cfg.d/99-digihub.cfg"; fi
 if [ -f "$R/boot/firmware/user-data" ]; then sed -i 's/^hostname:.*/hostname: digihub-midi/' "$R/boot/firmware/user-data"; fi
+# a fixed user for keyboard and screen, so that the first boot does not ask for one. SSH stays off
+im usermod -l digihub -d /home/digihub -m -s /bin/bash pi
+im groupmod -n digihub pi
+sed -i 's/^pi:/digihub:/' "$R/etc/subuid" "$R/etc/subgid"
+if [ -f "$R/etc/sudoers.d/010_pi-nopasswd" ]; then sed -i 's/^pi /digihub /' "$R/etc/sudoers.d/010_pi-nopasswd"; fi
+echo digihub:digihub-setup | im chpasswd
+im systemctl disable userconfig.service
+im systemctl mask userconfig.service
+im systemctl enable getty@tty1.service
 # write as little as possible to the card: someone will pull the plug
 mkdir -p "$R/etc/systemd/journald.conf.d"
 printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=20M\n' > "$R/etc/systemd/journald.conf.d/digihub.conf"
@@ -77,6 +86,7 @@ echo "--- for the log"
 grep i2c "$R/boot/firmware/config.txt"; cat "$R/boot/firmware/cmdline.txt"; ls "$R/boot/firmware" | tr '\n' ' '; echo; ls "$R/etc/rpi" "$R/etc/cloud/cloud.cfg.d" 2>/dev/null || true
 im systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' | tr '\n' ' '; echo
 im systemctl is-enabled ssh || true
+im id digihub; im passwd -S digihub; cat "$R/etc/cloud/cloud.cfg.d/99_raspberry-pi.cfg" 2>/dev/null || true
 df -h "$R" | tail -1
 fstrim "$R" || true
 umount -R "$R"; R=""
