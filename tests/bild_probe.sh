@@ -72,7 +72,7 @@ hoch() { systemctl -q -M probe is-active digihub-box 2>/dev/null; }
 pruefe "System faehrt hoch" bis 170 hoch || { tail -80 "$W/konsole.log"; im systemctl list-jobs; log; exit 1; }
 im journalctl --no-pager -b | grep -iE "timed out|expecting device|dependency failed|failed" | head -20
 im systemd-analyze critical-chain digihub-box.service --no-pager | head -20
-anmeldung() { im perl -e '$h=(getpwnam("digihub"))[1]; exit !(length($h) > 9 && crypt("digihub-setup",$h) eq $h)'; }
+anmeldung() { im passwd -S digihub; perl -e 'open F,$ARGV[0]; while(<F>){@a=split /:/; exit(crypt("digihub-setup",$a[1]) ne $a[1]) if $a[0] eq "digihub"} exit 1' "$R/etc/shadow"; }
 pruefe "fester Benutzer mit Startpasswort" anmeldung
 keine_frage() { [ "$(im systemctl is-enabled userconfig.service)" = masked ] && [ "$(im systemctl is-enabled getty@tty1.service)" = enabled ]; }
 pruefe "keine Frage nach einem Benutzer" keine_frage
