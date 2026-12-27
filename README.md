@@ -23,6 +23,18 @@ The program runs only once. Starting it a second time shows the existing window 
 
 Closing the window keeps the program running next to the clock. A Windows notification says so the first time after each start. To quit, right-click the icon. Settings and log are in `%LOCALAPPDATA%\DigiHubPult` (the program was called "DigiHub Pult" up to version 1.1.0). The key is stored encrypted.
 
+## Mac
+
+For Macs with Apple silicon (M1 and newer). Open `DigiHub-Tracker-Remote-Midi-Tool_<version>_mac_arm64.dmg` and drag the program to **Applications**. The window and the setup are the same as on Windows.
+
+- **First start:** macOS blocks the program at first, because it is not signed with a paid Apple developer account. Open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**. This can be necessary again after an update.
+- **Local network:** macOS asks whether the program may find devices in your local network. Please allow it, otherwise it can't reach the tracker. You can change this later under **Privacy & Security > Local Network**.
+- **Closing** the window keeps the program running in the menu bar. To quit, use the icon there.
+- **Updates:** the window tells you about a new version and opens the download page. Quit the program and replace it in **Applications**. macOS may then ask once for your password, because the key is stored in the keychain.
+- There is no **Reset USB** button, unplug the desk and plug it in again instead.
+
+Settings and log are in `~/Library/Application Support/DigiHub-Tracker-Remote-Midi-Tool`.
+
 ## Raspberry Pi and Linux
 
 Runs as a service without a window. Everything is done in the terminal, also over SSH. Two commands:
@@ -81,6 +93,7 @@ Desks without dimmable lights leave available buttons off. Stop must be held for
 | Command | Result |
 |---|---|
 | `build.bat` | `dist\DigiHub-Tracker-Remote-Midi-Tool.exe` and `dist\DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (Python 3.12, Inno Setup 6) |
+| `bash build_mac.sh` | `dist/DigiHub-Tracker-Remote-Midi-Tool.app` and the `.dmg` (on a Mac, Python 3.12) |
 | `bash build_linux.sh` | two packages in `dist-linux/` |
 | `python tests/test_pult.py` | tests, no MIDI device or tracker needed |
 
@@ -91,7 +104,7 @@ GitHub builds on every push, the packages are attached to each run under **Actio
 ## Folders
 
 - `midi_pulte/`: all MIDI desks, one file per device. Adding a device: [midi_pulte/README.md](midi_pulte/README.md)
-- `pult/`: core, MIDI, settings, Windows window
+- `pult/`: core, MIDI, settings, window for Windows and Mac
 - `linux/`: installer and service
 
 Names and comments in the code are in German.

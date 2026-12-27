@@ -1,16 +1,17 @@
-"""Kleines Programmfenster (pywebview) fuer Windows: Adresse, API-Port, Schluessel, MIDI-Pult, Verbinden, Status, Autostart.
+"""Kleines Programmfenster (pywebview) fuer Windows und Mac: Adresse, API-Port, Schluessel, MIDI-Pult, Verbinden, Status, Autostart.
 
-Schliessen legt das Fenster in den Infobereich neben der Uhr, das Pult laeuft weiter. Beenden geht nur dort."""
+Schliessen legt das Fenster in den Infobereich neben der Uhr (Mac: Menueleiste), das Pult laeuft weiter. Beenden geht nur dort."""
 
 import ctypes
 import locale
 import logging
 import os
+import subprocess
 import sys
 import threading
 import time
 
-from pult import PULT_VERSION, konfig, update, usb
+from pult import PULT_VERSION, konfig, mac, update, usb
 
 RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "DigiHubPult"
 WARTET = threading.Event()
@@ -21,6 +22,8 @@ def ressource(name):
 
 
 def deutsch():
+    if konfig.MAC:
+        return mac.deutsch()
     try:
         return ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x07
     except AttributeError:
@@ -36,6 +39,8 @@ def autostart_befehl():
 
 
 def autostart_an():
+    if konfig.MAC:
+        return mac.autostart_an()
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
@@ -45,6 +50,8 @@ def autostart_an():
 
 
 def autostart_setzen(an):
+    if konfig.MAC:
+        return mac.autostart_setzen(an)
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
         if an:
@@ -59,6 +66,12 @@ def autostart_setzen(an):
 # ---------------------------------------------------------------- Nur einmal starten
 def schon_offen(zeigen=True):
     """Laeuft das Programm schon? Dann dort das Fenster zeigen und True melden."""
+    if konfig.MAC:
+        if konfig.einzeln():
+            return False
+        if zeigen:
+            mac.fenster_zeigen_lassen()
+        return True
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateEventW.restype = ctypes.c_void_p
     k32.SetEvent.argtypes = k32.CloseHandle.argtypes = [ctypes.c_void_p]
@@ -104,7 +117,7 @@ class Bruecke:
     def start(self):
         c = self._pult.cfg
         return {"ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "autostart": autostart_an(),
-                "de": deutsch(), "version": PULT_VERSION, "nach_update": self._nach_update}
+                "de": deutsch(), "version": PULT_VERSION, "nach_update": self._nach_update, "mac": konfig.MAC}
 
     def stand(self):
         p = self._pult
@@ -162,6 +175,8 @@ class Bruecke:
         return {"ok": True}
 
     def autostart(self, an):
+        if an and konfig.MAC and not mac.fester_ort():
+            return {"fehler": "autostart_ort", "autostart": autostart_an()}
         try:
             autostart_setzen(bool(an))
         except OSError as exc:
@@ -172,6 +187,9 @@ class Bruecke:
     def update(self):
         """Der Knopf: erst suchen, und wenn es etwas Neues gibt, einspielen"""
         u = self._updater
+        if konfig.MAC and u.neu:                                      # die Mac-App tauscht man selbst aus
+            subprocess.Popen(["open", update.SEITE])
+            return
         threading.Thread(target=u.einspielen if u.neu and u.kann else u.suche, daemon=True).start()
 
     def neu_laden(self):
@@ -190,8 +208,6 @@ class Bruecke:
 def zeigen(pult, minimiert=False, nach_update=False):
     """Oeffnet das Fenster und kehrt erst beim Beenden zurueck."""
     import webview
-    from PIL import Image
-    import pystray
     de, ende, gemeldet = deutsch(), {"ja": False}, threading.Event()
     b = Bruecke(pult)
     with open(ressource("fenster.html"), encoding="utf-8") as f:
@@ -200,6 +216,8 @@ def zeigen(pult, minimiert=False, nach_update=False):
     b._fenster = w
 
     def oeffnen(*_):
+        if konfig.MAC:
+            mac.im_dock(True)
         w.show()
         w.restore()
 
@@ -215,6 +233,9 @@ def zeigen(pult, minimiert=False, nach_update=False):
         w.destroy()
 
     def neue_version(version):
+        if konfig.MAC:
+            mac.auf_hauptfaden(symbol.neueVersion_, f"Version {version} ist da …" if de else f"Version {version} is available …")
+            return
         try:
             icon.notify(f"Version {version} ist da. Zum Aktualisieren das Fenster öffnen." if de else f"Version {version} is available. Open the window to update.")
         except Exception as exc:
@@ -227,6 +248,9 @@ def zeigen(pult, minimiert=False, nach_update=False):
 
     def in_den_hintergrund():
         w.hide()
+        if konfig.MAC:                                                # dort ist das ueblich, das Symbol in der Menueleiste reicht
+            mac.im_dock(False)
+            return
         if gemeldet.is_set():                                         # nur beim ersten Schliessen, sonst nervt es
             return
         gemeldet.set()
@@ -243,6 +267,20 @@ def zeigen(pult, minimiert=False, nach_update=False):
         threading.Thread(target=in_den_hintergrund, daemon=True).start()          # nicht aus dem Fenster-Ereignis heraus
         return False
     w.events.closing += schliessen
+    if konfig.MAC:
+        def aufraeumen():
+            ende["ja"] = True
+            b._updater.ende.set()
+            pult.stop()                                               # Lampen aus; danach beendet macOS das Programm
+
+        symbol = mac.symbol(de, oeffnen, zweiter_start, aufraeumen)   # laeuft an, sobald das Fenster laeuft
+        if minimiert:
+            mac.im_dock(False)
+        b._updater.start()
+        webview.start()
+        return
+    from PIL import Image
+    import pystray
     icon = pystray.Icon("DigiHubPult", Image.open(ressource("pult.ico")), "DigiHub-Tracker-Remote-Midi-Tool", pystray.Menu(
         pystray.MenuItem("Öffnen" if de else "Open", oeffnen, default=True), pystray.MenuItem("Beenden" if de else "Quit", beenden)))
     threading.Thread(target=icon.run, daemon=True).start()

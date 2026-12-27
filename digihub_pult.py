@@ -1,6 +1,7 @@
 """DigiHub-Tracker-Remote-Midi-Tool: verbindet ein MIDI-Pult mit dem DigiHub Tracker.
 
 Windows:       DigiHub-Tracker-Remote-Midi-Tool.exe (Fenster, laeuft neben der Uhr weiter);  --minimized startet ohne Fenster
+Mac:           DigiHub-Tracker-Remote-Midi-Tool.app (Fenster, laeuft in der Menueleiste weiter)
 Linux, Raspberry Pi:  digihub-pult --service (ohne Fenster, siehe linux/install.sh)
 Einrichten ohne Fenster:  --setup (Linux, gefuehrt),  --import pult.json   oder   --ip 192.168.1.10 --port 8100 (Schluessel wird abgefragt)"""
 
@@ -14,6 +15,8 @@ import threading
 
 from pult import PULT_VERSION, konfig
 from pult.kern import Pult
+
+FENSTER = konfig.WINDOWS or konfig.MAC
 
 
 def protokoll(datei):
@@ -36,7 +39,7 @@ def main():
     p = argparse.ArgumentParser(prog="digihub_pult", description="DigiHub-Tracker-Remote-Midi-Tool")
     p.add_argument("--version", action="version", version=PULT_VERSION)
     p.add_argument("--service", "--dienst", dest="dienst", action="store_true", help="run without a window (Linux, Raspberry Pi)")
-    p.add_argument("--minimized", "--minimiert", dest="minimiert", action="store_true", help="Windows: start next to the clock only")
+    p.add_argument("--minimized", "--minimiert", dest="minimiert", action="store_true", help="Windows, Mac: start without opening the window")
     p.add_argument("--import", dest="datei", metavar="PULT.JSON", help="import the access data from the tracker")
     p.add_argument("--ip")
     p.add_argument("--port", type=int, default=8100)
@@ -46,8 +49,8 @@ def main():
     p.add_argument("--menu", action="store_true", help="Linux: change settings, status, autostart")
     a = p.parse_args()
     if a.setup or a.menu:
-        if konfig.WINDOWS:
-            sys.exit("Only for Linux. On Windows please use the window.")
+        if FENSTER:
+            sys.exit("Only for Linux. Please use the window.")
         from pult import einrichten
         sys.exit(einrichten.starten(lambda: midi_oeffnen().geraete(), menue=a.menu))
     if a.datei or a.ip:
@@ -63,7 +66,7 @@ def main():
         for name, ok in midi_oeffnen().geraete():
             print(name if ok else f"{name} (not supported)")
         return
-    if a.dienst or not konfig.WINDOWS:
+    if a.dienst or not FENSTER:
         if not konfig.einzeln():
             sys.exit("DigiHub-Tracker-Remote-Midi-Tool is already running.")
         protokoll(False)                                    # der Dienst schreibt ins Journal

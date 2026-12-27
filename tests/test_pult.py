@@ -16,6 +16,11 @@ from midi_pulte import PULTE, profil_fuer  # noqa: E402
 from pult import einrichten, kern, konfig, update, usb, warten  # noqa: E402
 from pult.midi import Midi  # noqa: E402
 
+if konfig.MAC:                                                                      # die Tests sollen nichts im Schluesselbund hinterlassen
+    from pult import mac
+    ECHT, BUND = (mac.schluessel_speichern, mac.schluessel_lesen), {}
+    mac.schluessel_speichern, mac.schluessel_lesen = BUND.__setitem__, lambda konto: BUND.get(konto, "")
+
 FARBEN = {"green", "red", "orange", "yellow", "blue", "cyan", "purple", "pink", "white"}
 
 
@@ -431,7 +436,7 @@ class Einstellungen(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": d}):
             konfig.speichern("10.0.0.5", "8100", "", "geheim-123")
             with open(os.path.join(d, "einstellungen.json"), encoding="utf-8") as f:
-                self.assertEqual("geheim-123" in f.read(), not konfig.WINDOWS)
+                self.assertEqual("geheim-123" in f.read(), not konfig.WINDOWS and not konfig.MAC)
             self.assertEqual(konfig.laden(), {"ip": "10.0.0.5", "port": 8100, "midi": "", "schluessel": "geheim-123"})
             for text, gut in (('{"ip": "10.0.0.5", "port": 8100, "schluessel": "x"}', True), ('{"ip": "10.0.0.5", "port": 8100}', False), ("[]", False), ("{", False)):
                 pfad = os.path.join(d, "pult.json")
@@ -445,7 +450,7 @@ class Einstellungen(unittest.TestCase):
             self.assertRaises(ValueError, konfig.pruefen, ip, port)
 
 
-@unittest.skipUnless(konfig.WINDOWS, "nur Windows")
+@unittest.skipUnless(konfig.WINDOWS or konfig.MAC, "nur mit Fenster")
 class Import(unittest.TestCase):
     """Der Knopf "Zugangsdaten importieren", nur die Dateiauswahl ist nachgestellt"""
     GUT = '{"ip": "10.0.0.7", "port": 8101, "schluessel": "neu-1", "name": "Saal"}'
@@ -499,6 +504,31 @@ class Import(unittest.TestCase):
         self.datei(self.GUT.replace("neu-1", "anderer"))
         self.assertEqual(self.b.import_loeschen(), {"fehler": "loeschen"})
         self.assertTrue(os.path.exists(self.pfad))
+
+
+@unittest.skipUnless(konfig.MAC, "nur Mac")
+class Mac(unittest.TestCase):
+    def test_schluesselbund(self):
+        import Security
+        speichern, lesen = ECHT
+        konto = tempfile.mkdtemp(prefix="dh_pult_")
+        self.addCleanup(lambda: Security.SecItemDelete(mac._eintrag(konto)))
+        self.assertEqual(lesen(konto), "")
+        for key in ("geheim-ä", "neu"):
+            speichern(konto, key)
+            self.assertEqual(lesen(konto), key)
+
+    def test_autostart(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(mac, "AGENT", os.path.join(d, "LaunchAgents", "x.plist")):
+            for an in (False, True, True, False):
+                mac.autostart_setzen(an)
+                self.assertEqual(mac.autostart_an(), an)
+            mac.autostart_setzen(True)
+            with mock.patch.object(sys, "executable", "/Applications/Anderswo"):
+                self.assertFalse(mac.autostart_an())                                # zeigt auf ein altes Programm
+        for ort, gut in (("/Applications/X.app/Contents/MacOS/X", True), ("/Volumes/X/X.app/x", False), ("/private/var/folders/a/AppTranslocation/b/d/X", False)):
+            with mock.patch.object(sys, "executable", ort):
+                self.assertEqual(mac.fester_ort(), gut)
 
 
 class Usb(unittest.TestCase):
@@ -580,6 +610,21 @@ class Einrichten(unittest.TestCase):
 
 class Update(unittest.TestCase):
     INHALT = b"MZ neue Version"
+
+    def setUp(self):
+        p = mock.patch.object(update, "MAC", False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_mac(self):
+        dmg = "DigiHub-Tracker-Remote-Midi-Tool_99.0_mac_arm64.dmg"
+        with mock.patch.object(update, "MAC", True), mock.patch.object(sys, "frozen", True, create=True):
+            self.assertFalse(update.Updater().kann)
+            with self.netz(self.release("v99.0", name=dmg)):
+                self.assertEqual(update.suchen(), {"version": "99.0"})
+            for release in (self.release("v99.0"), self.release("v1.0.0", name=dmg)):          # ohne Mac-Version, nichts Neueres
+                with self.netz(release):
+                    self.assertIsNone(update.suchen())
 
     def release(self, tag="v99.0.0", **anders):
         a = {"name": update.EXE, "size": len(self.INHALT), "digest": "sha256:" + hashlib.sha256(self.INHALT).hexdigest(),

@@ -51,6 +51,12 @@ const EN = {u_: "Check for updates", u_sucht: "Checking …", u_aktuell: "Up to 
   fuss: "Closing moves the window next to the clock. Quit: right-click the icon.", raum: "Room", laeuft: "running", steht: "stopped", raumweg: "The room no longer exists in the tracker.", kein: "No MIDI desk plugged in", belegt: "The MIDI desk is busy. Is another program using it?",
   start: "Connecting …", leer: "Not set up yet", leer2: "Import the access data from the tracker or enter it by hand.", verbunden: "Connected", getrennt: "No connection to the tracker", abgelehnt: "Key rejected or desk blocked", abgelehnt2: "Tries again every minute, or press “Connect”.",
   e_ip: "Please enter the tracker's IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "The settings could not be saved.", e_autostart: "Autostart could not be changed."};
+const MAC = {de: {auto: "Beim Anmelden starten", u_da: "Version # herunterladen", u_hinweis: "Der Knopf öffnet die Download-Seite. Danach das Programm beenden und im Ordner „Programme“ ersetzen.",
+  fuss: "Schließen lässt das Programm in der Menüleiste weiterlaufen. Beenden: Symbol in der Menüleiste.", e_autostart_ort: "Bitte das Programm zuerst in den Ordner „Programme“ ziehen und von dort starten.",
+  netz: "Bitte prüfen: Systemeinstellungen, Datenschutz & Sicherheit, Lokales Netzwerk. Dort muss das Programm erlaubt sein."},
+  en: {auto: "Start at login", u_da: "Download version #", u_hinweis: "The button opens the download page. Then quit the program and replace it in the Applications folder.",
+  fuss: "Closing keeps the program running in the menu bar. Quit: use the icon in the menu bar.", e_autostart_ort: "Please drag the program to the Applications folder first and start it from there.",
+  netz: "Please check: System Settings, Privacy & Security, Local Network. The program must be allowed there."}};
 let T = DE, liste = "", wunsch = "", updAlt = "";
 const FARBE = {verbunden: "var(--ok)", getrennt: "var(--bad)", abgelehnt: "var(--pur)", start: "var(--warn)", leer: "var(--mut)"};
 const melde = (t, gut) => { $("fehler").textContent = t || ""; $("fehler").style.color = gut ? "var(--ok)" : ""; };
@@ -72,13 +78,13 @@ function updZeigen(u) {
 async function stand() {
   try {
     const s = await pywebview.api.stand(); $("stand").style.setProperty("--f", FARBE[s.zustand]); $("s1").textContent = T[s.zustand];
-    $("s2").textContent = s.zustand === "verbunden" ? `${s.name} · ${T.raum} ${s.raum} ` + (s.raum_ok ? `(${s.laeuft ? T.laeuft : T.steht})` : "– " + T.raumweg) : s.zustand === "leer" ? T.leer2 : s.zustand === "abgelehnt" ? T.abgelehnt2 : s.meldung;
+    $("s2").textContent = s.zustand === "verbunden" ? `${s.name} · ${T.raum} ${s.raum} ` + (s.raum_ok ? `(${s.laeuft ? T.laeuft : T.steht})` : "– " + T.raumweg) : s.zustand === "leer" ? T.leer2 : s.zustand === "abgelehnt" ? T.abgelehnt2 : T.netz && /Errno 65/.test(s.meldung) ? T.netz : s.meldung;
     $("s3").textContent = s.geraet || (s.geraet_fehler ? T.belegt : T.kein); geraete(s.geraete); updZeigen(s.update);
   } catch (e) {}
   setTimeout(stand, 1000);
 }
 window.addEventListener("pywebviewready", async () => {
-  const d = await pywebview.api.start(); T = d.de ? DE : EN; document.documentElement.lang = d.de ? "de" : "en";
+  const d = await pywebview.api.start(); T = d.de ? DE : EN; if (d.mac) { T = {...T, ...MAC[d.de ? "de" : "en"]}; $("usb").hidden = true; $("usb").parentNode.style.gridTemplateColumns = "1fr"; } document.documentElement.lang = d.de ? "de" : "en";
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[e.dataset.t]; });
   $("go").textContent = T.go; $("imp").textContent = T.imp; $("neu").textContent = T.neu; $("usb").textContent = T.usb; $("fuss").textContent = `${T.fuss} Version ${d.version}`;
   $("ip").value = d.ip; $("port").value = d.port; wunsch = d.midi; $("key").placeholder = d.hat_schluessel ? T.da : ""; autoZeigen(d.autostart); if (d.nach_update) melde(T.u_fertig + d.version, true); stand();

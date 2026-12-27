@@ -1,4 +1,4 @@
-"""Neue Versionen von GitHub holen (nur die Windows-exe).
+"""Neue Versionen von GitHub holen (Windows-exe; auf dem Mac nur suchen und die Download-Seite zeigen).
 
 Gesucht wird das neueste veroeffentlichte Release, Entwuerfe zaehlen nicht. Eingespielt wird nur auf Knopfdruck, denn das
 Pult ist dabei ein paar Sekunden getrennt. Die laufende exe wird umbenannt (Windows erlaubt das), die neue kommt an ihre
@@ -9,16 +9,19 @@ import json
 import logging
 import os
 import re
+import ssl
 import subprocess
 import sys
 import threading
 import urllib.request
 
 from pult import PULT_VERSION
+from pult.konfig import MAC
 
 REPO = "DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 QUELLE = f"https://github.com/{REPO}/releases/download/"
+SEITE = f"https://github.com/{REPO}/releases/latest"
 EXE = "DigiHub-Tracker-Remote-Midi-Tool.exe"
 ERSTE_SUCHE_S, SUCHE_S = 10, 6 * 3600
 MAX_GROESSE = 300_000_000
@@ -32,7 +35,9 @@ def nummer(text):
 
 
 def _oeffnen(url):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "DigiHub-Tracker-Remote-Midi-Tool"}), timeout=15)
+    # im Mac-Paket steckt keine Liste vertrauenswuerdiger Zertifikate, die vom System liegt immer dort
+    tls = ssl.create_default_context(cafile="/etc/ssl/cert.pem") if MAC else None
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "DigiHub-Tracker-Remote-Midi-Tool"}), timeout=15, context=tls)
 
 
 def suchen():
@@ -44,6 +49,9 @@ def suchen():
         raise ValueError("unexpected answer from GitHub")
     if neu <= nummer(PULT_VERSION):
         return None
+    if MAC:                                                    # nicht jedes Release muss eine Mac-Version haben
+        da = any(str(a.get("name")).endswith("_mac_arm64.dmg") for a in d.get("assets") or [])
+        return {"version": d["tag_name"].lstrip("v")} if da else None
     for a in d.get("assets") or []:
         if a.get("name") == EXE:
             url, summe, groesse = str(a.get("browser_download_url")), str(a.get("digest")), a.get("size")
@@ -110,7 +118,7 @@ class Updater:
     def __init__(self, melden=lambda version: None, beenden=lambda: None):
         self.melden, self.beenden = melden, beenden
         self.zustand, self.fehler, self.prozent, self.neu = "", "", 0, None
-        self.kann = bool(getattr(sys, "frozen", False))        # aus dem Quelltext gestartet gibt es keine exe zum Austauschen
+        self.kann = bool(getattr(sys, "frozen", False)) and not MAC        # aus dem Quelltext gestartet gibt es keine exe zum Austauschen
         self.sperre, self.ende = threading.Lock(), threading.Event()
 
     def stand(self):

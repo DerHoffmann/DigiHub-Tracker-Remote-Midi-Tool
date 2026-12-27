@@ -89,9 +89,36 @@ jobs:
           path: ${{ matrix.packages }}
           if-no-files-found: error
 
+  mac:
+    runs-on: macos-15             # Apple silicon
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Test and build
+        run: bash build_mac.sh
+      - name: Try the app from the dmg with a simulated tracker and MIDI desk
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" dist/*.dmg
+          ditto "$RUNNER_TEMP/dmg/DigiHub-Tracker-Remote-Midi-Tool.app" "/Applications/DigiHub-Tracker-Remote-Midi-Tool.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          venv/bin/python tests/mac_probe.py /Applications/DigiHub-Tracker-Remote-Midi-Tool.app "$RUNNER_TEMP/probe"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-mac
+          path: ${{ runner.temp }}/probe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: dist/*.dmg
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux]
+    needs: [windows, linux, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -103,6 +130,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: packages
+          pattern: "!probe-*"
           merge-multiple: true
       - name: Check version
         run: test "$TAG" = "v$(python3 -c 'import pult; print(pult.PULT_VERSION)')"

@@ -1,11 +1,11 @@
-"""Einstellungen des Pult-Programms. Windows: Schluessel mit DPAPI verschluesselt, Linux: Datei nur fuer den Benutzer lesbar."""
+"""Einstellungen des Pult-Programms. Windows: Schluessel mit DPAPI verschluesselt, Mac: im Schluesselbund, Linux: Datei nur fuer den Benutzer lesbar."""
 
 import base64
 import json
 import os
 import sys
 
-WINDOWS = sys.platform.startswith("win")
+WINDOWS, MAC = sys.platform.startswith("win"), sys.platform == "darwin"
 
 
 def ordner():
@@ -13,6 +13,8 @@ def ordner():
         return os.environ["DIGIHUB_PULT_ORDNER"]
     if WINDOWS:
         return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "DigiHubPult")
+    if MAC:
+        return os.path.expanduser("~/Library/Application Support/DigiHub-Tracker-Remote-Midi-Tool")
     return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "digihub-pult")
 
 
@@ -76,13 +78,22 @@ def laden():
             key = _dpapi(base64.b64decode(key[6:]), False).decode("utf-8")
         except Exception:                            # anderes Windows-Konto oder anderer PC
             key = ""
+    elif key == "keychain":
+        from pult import mac
+        key = mac.schluessel_lesen(ordner())
     port = d.get("port")
     return {"ip": str(d.get("ip") or ""), "port": port if isinstance(port, int) else 8100, "midi": str(d.get("midi") or ""), "schluessel": key}
 
 
 def speichern(ip, port, midi, schluessel):
     ip, port = pruefen(ip, port)
-    key = "dpapi:" + base64.b64encode(_dpapi(schluessel.encode("utf-8"), True)).decode("ascii") if WINDOWS and schluessel else schluessel
+    key = schluessel
+    if WINDOWS and key:
+        key = "dpapi:" + base64.b64encode(_dpapi(key.encode("utf-8"), True)).decode("ascii")
+    elif MAC and key:
+        from pult import mac
+        mac.schluessel_speichern(ordner(), key)
+        key = "keychain"
     _schreiben("einstellungen.json", {"ip": ip, "port": port, "midi": midi, "schluessel": key})
 
 
@@ -111,7 +122,7 @@ def belegung_speichern(rev, keys):
 
 
 def einzeln():
-    """False, wenn das Programm mit diesen Einstellungen schon laeuft (Linux; unter Windows prueft das Fenster)"""
+    """False, wenn das Programm mit diesen Einstellungen schon laeuft (Linux, Mac; unter Windows prueft das Fenster)"""
     if WINDOWS:
         return True
     import fcntl
