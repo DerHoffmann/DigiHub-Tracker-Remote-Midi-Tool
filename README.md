@@ -1,5 +1,7 @@
 # DigiHub-Tracker-Remote-Midi-Tool
 
+[![Build](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml)
+
 Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. What the buttons do is set centrally in the tracker. The Akai APC mini mk2 is the best fit, 14 more devices are listed in [midi_pulte/README.md](midi_pulte/README.md).
 
 **Requirement:** the tracker needs the `/pult/...` endpoints described in [INTERFACE.md](INTERFACE.md). Without them the program reports "No connection".
