@@ -1,6 +1,6 @@
 """Kleines Programmfenster (pywebview) fuer Windows und Mac: Adresse, API-Port, Schluessel, MIDI-Pult, Verbinden, Status, Autostart.
 
-Windows: Schliessen legt das Fenster in den Infobereich neben der Uhr, das Pult laeuft weiter. Beenden geht nur dort.
+Windows: Schliessen legt das Fenster in den Infobereich neben der Uhr, das Pult laeuft weiter. Beenden geht dort oder mit dem Knopf im Fenster.
 Mac: Minimieren legt es ins Dock, das Pult laeuft weiter. Schliessen beendet das Programm."""
 
 import ctypes
@@ -113,6 +113,7 @@ class Bruecke:
 
     def __init__(self, pult):
         self._pult, self._fenster, self._updater, self._nach_update = pult, None, None, False
+        self._beenden = None
         self._importiert = None                                       # (Datei, Inhalt), bis die Loeschfrage beantwortet ist
 
     def start(self):
@@ -197,6 +198,12 @@ class Bruecke:
         self._pult.neu_laden()
         return {"ok": True}
 
+    def beenden(self):
+        """Der Knopf: ganz beenden, auf Windows also nicht nur neben die Uhr legen"""
+        logging.info("Quit from the window")
+        threading.Timer(0.1, self._beenden).start()                   # erst antworten, dann das Fenster schliessen
+        return {"ok": True}
+
     def usb_reset(self):
         self._pult.midi_freigeben(True)
         try:
@@ -213,7 +220,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
     b = Bruecke(pult)
     with open(ressource("fenster.html"), encoding="utf-8") as f:
         seite = f.read()
-    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=745, min_size=(400, 560), hidden=minimiert,
+    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=780, min_size=(400, 560), hidden=minimiert,
                               minimized=minimiert and konfig.MAC, background_color="#0E1218")
     b._fenster = w
 
@@ -241,7 +248,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
         except Exception as exc:
             logging.warning("Notification: %s", exc)
 
-    b._updater, b._nach_update = update.Updater(neue_version, beenden), nach_update
+    b._updater, b._nach_update, b._beenden = update.Updater(neue_version, beenden), nach_update, beenden
     if nach_update:
         logging.info("Updated to %s", PULT_VERSION)
         update.nach_dem_update()

@@ -31,7 +31,7 @@ Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rig
 
 The program runs only once. Starting it a second time shows the existing window and says that it is already running.
 
-Closing the window keeps the program running next to the clock. A Windows notification says so the first time after each start. To quit, right-click the icon. Settings and log are in `%LOCALAPPDATA%\DigiHubPult` (the program was called "DigiHub Pult" up to version 1.1.0). The key is stored encrypted.
+Closing the window keeps the program running next to the clock. A Windows notification says so the first time after each start. To quit, press **Quit program** in the window or right-click the icon. Settings and log are in `%LOCALAPPDATA%\DigiHubPult` (the program was called "DigiHub Pult" up to version 1.1.0). The key is stored encrypted.
 
 ## Mac
 
@@ -39,7 +39,7 @@ For Macs with Apple silicon (M1 and newer). Open `DigiHub-Tracker-Remote-Midi-To
 
 - **First start:** macOS blocks the program at first, because it is not signed with a paid Apple developer account. Open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**. This can be necessary again after an update.
 - **Local network:** macOS asks whether the program may find devices in your local network. Please allow it, otherwise it can't reach the tracker. You can change this later under **Privacy & Security > Local Network**.
-- **Minimize** the window to the Dock and the desk keeps running. **Closing** the window quits the program. With **Start at login** it starts minimized.
+- **Minimize** the window to the Dock and the desk keeps running. **Closing** the window or pressing **Quit program** quits the program. With **Start at login** it starts minimized.
 - **Updates:** the window tells you about a new version and opens the download page. Quit the program and replace it in **Applications**. macOS may then ask once for your password, because the key is stored in the keychain.
 - There is no **Reset USB** button, unplug the desk and plug it in again instead.
 

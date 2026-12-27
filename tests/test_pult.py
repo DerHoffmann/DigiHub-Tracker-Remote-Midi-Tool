@@ -491,6 +491,12 @@ class Import(unittest.TestCase):
         self.assertFalse(os.path.exists(self.pfad))
         self.assertEqual(self.b.import_loeschen(), {"fehler": "loeschen"})
 
+    def test_beenden(self):
+        weg = threading.Event()
+        self.b._beenden = weg.set
+        self.assertEqual(self.b.beenden(), {"ok": True})                           # antwortet, bevor das Fenster zugeht
+        self.assertTrue(weg.wait(2))
+
     def test_falsche_datei_und_abbruch(self):
         alt = konfig.laden()
         for text in ("{", "[]", '{"ip": "10.0.0.7", "port": 8101}', '{"ip": "http://x", "port": 1, "schluessel": "a"}'):
