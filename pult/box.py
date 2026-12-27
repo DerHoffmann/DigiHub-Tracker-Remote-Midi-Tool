@@ -506,11 +506,14 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         ip = self.client()
         if ip is None:
             return self.antwort(403)
-        if not self.host_ok() or self.path.split("?")[0] != "/":
+        if not self.host_ok() or self.path.split("?")[0] not in ("/", "/jsqr.js"):
             # am Hotspot fuehrt jede Adresse hierher, so oeffnet das Handy die Seite von selbst
             return self.antwort(302, Location=f"http://{HOTSPOT_IP}/") if ip in HOTSPOT_NETZ else self.antwort(404)
+        if self.path.startswith("/jsqr.js"):                    # liest den Code aus dem Foto, erst beim Scannen geladen
+            with open(ressource("jsqr.js"), "rb") as f:
+                return self.antwort(200, f.read(), "text/javascript")
         with open(ressource("box.html"), "rb") as f:
-            self.antwort(200, f.read(), "text/html", Content_Security_Policy="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+            self.antwort(200, f.read(), "text/html", Content_Security_Policy="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self'; img-src blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 
     do_HEAD = do_GET
 

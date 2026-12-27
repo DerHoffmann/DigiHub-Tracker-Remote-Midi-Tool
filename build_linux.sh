@@ -40,7 +40,7 @@ echo "[3/4] Building program..."
 python3 -m venv --system-site-packages "$WORK/venv"
 "$WORK/venv/bin/pip" install -q --disable-pip-version-check pyinstaller
 "$WORK/venv/bin/python" -m PyInstaller --noconfirm --clean --onefile --name "$NAME" --paths "$PWD" --specpath "$WORK" --workpath "$WORK/build" \
-    --distpath "$WORK/dist" --log-level WARN --collect-submodules midi_pulte --hidden-import rtmidi --add-data "$PWD/pult/box.html:." \
+    --distpath "$WORK/dist" --log-level WARN --collect-submodules midi_pulte --hidden-import rtmidi --add-data "$PWD/pult/box.html:." --add-data "$PWD/pult/jsqr.js:." --add-data "$PWD/pult/jsqr-LICENSE.txt:." \
     --exclude-module pult.fenster --exclude-module webview --exclude-module PIL --exclude-module pystray digihub_pult.py
 "$WORK/dist/$NAME" --version
 
@@ -58,7 +58,7 @@ cp "$WORK/dist/$NAME" "$WORK/$ARCH/"
 chmod 755 "$WORK/$ARCH/$NAME"
 paket "$ARCH"
 cp digihub_pult.py "$WORK/source/"
-cp pult/{__init__,anzeige,box,einrichten,kern,konfig,midi,update,warten}.py pult/box.html "$WORK/source/pult/"
+cp pult/{__init__,anzeige,box,einrichten,kern,konfig,midi,update,warten}.py pult/{box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
 cp -r midi_pulte "$WORK/source/"
 (cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.box, pult.einrichten, pult.midi") || { echo "ERROR: a file is missing in the source package"; exit 1; }
 paket source

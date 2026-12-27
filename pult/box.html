@@ -28,7 +28,8 @@ details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);f
   <div class="zeile" id="s_hz"><span>Hotspot</span><b id="s_h"></b></div>
   <button type="button" id="fertig" data-t="hs_aus" hidden></button><div class="msg" id="sm" role="alert"></div></section>
 <section><h2 data-t="t_titel"></h2><p data-t="t_hilfe"></p><p id="t_hot" data-t="t_hot" hidden></p>
-  <input id="datei" type="file" accept=".json,application/json" hidden><button type="button" class="pri" id="imp" data-t="imp"></button>
+  <input id="datei" type="file" accept=".json,application/json" hidden><input id="foto" type="file" accept="image/*" capture="environment" hidden>
+  <button type="button" class="pri" id="scan" data-t="scan"></button><button type="button" id="imp" data-t="imp"></button>
   <details id="hand"><summary data-t="hand"></summary><form id="tf">
     <div class="zwei"><label><span data-t="ip"></span><input id="ip" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.10"></label>
     <label><span>Port</span><input id="port" inputmode="numeric" placeholder="8100"></label></div>
@@ -53,7 +54,7 @@ details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);f
 <script>
 const $ = i => document.getElementById(i);
 const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort", pw_neu: "Passwort ändern", l_an: "Anmelden", l_neu: "Passwort festlegen", l_neu2: "Mindestens 8 Zeichen, ohne Umlaute. Es schützt diese Seite und den Hotspot.", l_an2: "Vergessen? Den Strom dreimal kurz hintereinander trennen und wieder einstecken, dabei jedes Mal etwa 20 Sekunden warten. Danach öffnet sich der Hotspot mit dem Startpasswort.",
-  status: "Status", tracker: "Tracker", pult: "MIDI-Pult", wlan: "WLAN", t_titel: "Verbindung zum Tracker", t_hilfe: "Die Datei pult.json bekommst du im Tracker unter Remote MIDI. Sie enthält Adresse und Schlüssel.", t_hot: "Geht die Dateiauswahl nicht auf? Dann öffne http://10.42.0.1 im normalen Browser, zum Beispiel in Safari.", imp: "pult.json importieren", hand: "Von Hand eintragen", ip: "IP-Adresse des Trackers", key: "Schlüssel", speichern: "Speichern", key_da: "gespeichert, zum Ändern neu eingeben", auto: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
+  status: "Status", tracker: "Tracker", pult: "MIDI-Pult", wlan: "WLAN", t_titel: "Verbindung zum Tracker", t_hilfe: "Im Tracker unter Remote MIDI: den Code mit der Handykamera fotografieren oder die Datei pult.json importieren. Beides enthält Adresse und Schlüssel.", scan: "Code scannen", scan_l: "Lese den Code …", e_qr: "Kein Code erkannt. Geh näher heran, halte das Handy gerade und achte auf Spiegelungen.", e_qr_web: "Das ist der Code für die Webseite des Trackers. Nimm den Code unter Remote MIDI.", e_qr_fremd: "Das ist kein Code für das MIDI-Pult. Nimm den Code im Tracker unter Remote MIDI.", t_hot: "Geht die Kamera oder die Dateiauswahl nicht auf? Dann öffne http://10.42.0.1 im normalen Browser, zum Beispiel in Safari.", imp: "pult.json importieren", hand: "Von Hand eintragen", ip: "IP-Adresse des Trackers", key: "Schlüssel", speichern: "Speichern", key_da: "gespeichert, zum Ändern neu eingeben", auto: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
   w_netz: "Netzwerk", w_name: "Name des WLANs", w_pw: "WLAN-Passwort", land: "Land", w_such: "Neu suchen", verb: "Verbinden", w_anderes: "Anderes Netzwerk …", w_keine: "Kein WLAN gefunden", w_hot: "Mach das zum Schluss: Beim Verbinden geht der Hotspot aus. Verbinde dein Handy dann mit demselben WLAN und öffne ", w_hot2: ". Klappt es nicht, kommt der Hotspot nach etwa einer Minute wieder.", w_lauf: "Verbinde mit „#“ …", w_fehl: "Mit „#“ hat es nicht geklappt. Stimmt das Passwort?", w_firma: "geht hier nicht",
   geraet: "Gerät", disp: "OLED-Display", d_auto: "Automatisch erkennen", d_aus: "Aus", d_gut: "Gespeichert.", u_such: "Nach Updates suchen", u_sucht: "Suche …", u_neu: "Version # installieren", u_akt: "Das ist die neueste Version.", u_lauf: "Update läuft. Das Pult ist kurz getrennt.", neust: "Neu starten", neust_f: "Jetzt neu starten? Das Pult ist dann etwa eine Minute aus.", neust_l: "Startet neu. Die Seite ist in etwa einer Minute wieder da.",
   hs_aus: "Fertig, Hotspot ausschalten", hs_l: "Der Hotspot geht aus. Ab jetzt im LAN: ", nein: "nicht verbunden", kein: "keins eingesteckt", belegt: "belegt", gut: "Gespeichert, das Pult verbindet sich.", pw_ok: "Passwort geändert. Es gilt ab dem nächsten Start auch für den Hotspot.",
@@ -61,7 +62,7 @@ const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort",
   e_passwort_falsch: "Das Passwort stimmt nicht.", e_warten: "Zu viele Versuche. Bitte 30 Sekunden warten.", e_passwort_form: "Bitte 8 bis 63 Zeichen, ohne Umlaute.", e_passwort_start: "Bitte ein anderes Passwort als das Startpasswort wählen.", e_pw2: "Die Passwörter sind verschieden.", e_datei: "Das ist keine gültige pult.json aus dem Tracker.", e_ip: "Bitte die IP-Adresse eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Das konnte nicht gespeichert werden.",
   e_ssid: "Bitte den Namen des WLANs eintragen.", e_wlan_art: "Diese Art von WLAN geht hier nicht. Bitte ein WLAN mit normalem Passwort nehmen.", e_wlan_passwort: "Das WLAN-Passwort hat mindestens 8 Zeichen.", e_taetig: "Es läuft schon ein Versuch.", e_kein_lan: "Ohne LAN-Kabel wäre das Gerät dann nicht mehr erreichbar.", e_github: "GitHub antwortet nicht. Hat das Gerät Internet?", e_update: "Das Update konnte nicht gestartet werden."};
 const EN = {pw: "Password", pw2: "Repeat password", pw_n: "New password", pw_neu: "Change password", l_an: "Sign in", l_neu: "Choose a password", l_neu2: "At least 8 characters, plain letters, digits and symbols. It protects this page and the hotspot.", l_an2: "Forgotten? Unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password.",
-  status: "Status", tracker: "Tracker", pult: "MIDI desk", wlan: "Wi-Fi", t_titel: "Connection to the tracker", t_hilfe: "The tracker offers the file pult.json under Remote MIDI. It contains address and key.", t_hot: "The file picker does not open? Then open http://10.42.0.1 in your normal browser, for example Safari.", imp: "Import pult.json", hand: "Enter by hand", ip: "Tracker IP address", key: "Key", speichern: "Save", key_da: "saved, type to replace", auto: "Detect automatically", nicht: "not supported", weg: "not plugged in",
+  status: "Status", tracker: "Tracker", pult: "MIDI desk", wlan: "Wi-Fi", t_titel: "Connection to the tracker", t_hilfe: "In the tracker under Remote MIDI: take a photo of the code or import the file pult.json. Both contain address and key.", scan: "Scan code", scan_l: "Reading the code …", e_qr: "No code found. Move closer, hold the phone straight and avoid reflections.", e_qr_web: "This is the code for the tracker's web page. Use the one under Remote MIDI.", e_qr_fremd: "This code is not for the MIDI desk. Use the one in the tracker under Remote MIDI.", t_hot: "The camera or file picker does not open? Then open http://10.42.0.1 in your normal browser, for example Safari.", imp: "Import pult.json", hand: "Enter by hand", ip: "Tracker IP address", key: "Key", speichern: "Save", key_da: "saved, type to replace", auto: "Detect automatically", nicht: "not supported", weg: "not plugged in",
   w_netz: "Network", w_name: "Wi-Fi name", w_pw: "Wi-Fi password", land: "Country", w_such: "Search again", verb: "Connect", w_anderes: "Other network …", w_keine: "No Wi-Fi found", w_hot: "Do this last: connecting turns the hotspot off. Then join the same Wi-Fi with your phone and open ", w_hot2: ". If it fails, the hotspot comes back after about a minute.", w_lauf: "Connecting to “#” …", w_fehl: "Could not connect to “#”. Is the password correct?", w_firma: "not possible here",
   geraet: "Device", disp: "OLED display", d_auto: "Detect automatically", d_aus: "Off", d_gut: "Saved.", u_such: "Check for updates", u_sucht: "Checking …", u_neu: "Install version #", u_akt: "This is the latest version.", u_lauf: "Updating. The desk is disconnected for a moment.", neust: "Restart", neust_f: "Restart now? The desk will be off for about a minute.", neust_l: "Restarting. The page is back in about a minute.",
   hs_aus: "Done, turn the hotspot off", hs_l: "The hotspot is turning off. From now on in the LAN: ", nein: "not connected", kein: "none plugged in", belegt: "busy", gut: "Saved, the desk is connecting.", pw_ok: "Password changed. The hotspot uses it from its next start.",
@@ -119,8 +120,30 @@ async function stand(nr) {
   setTimeout(stand, 2500, nr);
 }
 $("imp").onclick = () => $("datei").click();
+const laden = (e, u) => new Promise((ok, nein) => { e.onload = () => ok(e); e.onerror = nein; e.src = u; });
+/* Live-Bild gibt es nur mit HTTPS, deshalb ein Foto. Mehrere Groessen: grosse Fotos vom Bildschirm rauschen, kleine Codes brauchen Punkte */
+async function codeLesen(f) {
+  if (!window.jsQR) await laden(document.head.appendChild(document.createElement("script")), "/jsqr.js");
+  const u = URL.createObjectURL(f), c = document.createElement("canvas"), x = c.getContext("2d", {willReadFrequently: true});
+  try {
+    const b = await laden(new Image(), u);
+    for (const [seite, teil] of [[1000, 1], [600, 1], [1600, 1], [1000, .5], [400, 1], [2200, 1]]) {
+      const w = b.naturalWidth * teil, h = b.naturalHeight * teil, k = Math.min(1, seite / Math.max(w, h));
+      c.width = Math.round(w * k); c.height = Math.round(h * k); x.drawImage(b, (b.naturalWidth - w) / 2, (b.naturalHeight - h) / 2, w, h, 0, 0, c.width, c.height);
+      const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      if (r && r.data) return r.data;
+      await new Promise(ok => setTimeout(ok));
+    }
+  } finally { URL.revokeObjectURL(u); }
+  return "";
+}
+async function uebernehmen(text) { if (await tu("tm", "tracker", {datei: text, midi: $("midi").value}, T.gut)) { gefuellt = false; $("key").value = ""; } }
+$("scan").onclick = () => $("foto").click();
+$("foto").onchange = async () => { const f = $("foto").files[0]; $("foto").value = ""; if (!f) return;
+  $("scan").disabled = true; melde("tm", T.scan_l, true); let t = ""; try { t = await codeLesen(f); } catch (e) {} $("scan").disabled = false;
+  if (!t) return melde("tm", T.e_qr); if (!t.trim().startsWith("{")) return melde("tm", /^https?:/i.test(t) ? T.e_qr_web : T.e_qr_fremd); uebernehmen(t); };
 $("datei").onchange = async () => { const f = $("datei").files[0]; $("datei").value = ""; if (!f) return; if (f.size > 20000) return melde("tm", T.e_datei);
-  if (await tu("tm", "tracker", {datei: await f.text(), midi: $("midi").value}, T.gut)) { gefuellt = false; $("key").value = ""; } };
+  uebernehmen(await f.text()); };
 $("tf").onsubmit = async e => { e.preventDefault(); if (await tu("tm", "tracker", {ip: $("ip").value, port: $("port").value, schluessel: $("key").value, midi: $("midi").value}, T.gut)) $("key").value = ""; };
 $("netz").onchange = netzArt;
 $("such").onclick = async () => { $("such").disabled = true; const r = await tu("wm", "suchen"); if (r && !r.netze.length) melde("wm", T.w_keine); $("such").disabled = false; };

@@ -52,7 +52,7 @@ A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a ph
 1. Write `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` to an SD card with the [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**, no need to unpack it). Copying the file onto the card is not enough.
 2. Start the Raspberry Pi. After a minute or two it opens the hotspot `DigiHub-Midi-....`, password `digihub-setup`.
 3. Join it with your phone. The setup page opens by itself, otherwise open `http://10.42.0.1`.
-4. Choose a password, import `pult.json` from the tracker, then choose your Wi-Fi. The hotspot turns off.
+4. Choose a password, scan the code in the tracker under Remote MIDI (needs a tracker version that shows it) or import its `pult.json`, then choose your Wi-Fi. The hotspot turns off.
 
 Afterwards the page is at `http://digihub-midi.local` in the same network. With a **LAN cable** the device gets its address by DHCP and the page works there, too.
 

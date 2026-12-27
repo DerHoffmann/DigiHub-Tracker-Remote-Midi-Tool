@@ -131,6 +131,14 @@ class BoxTest(unittest.TestCase):
             self.api("start", status=403)
             self.assertEqual(self.http("GET", "/")[0].status, 403)
 
+    def test_code_scannen_laedt_nur_eigenes(self):
+        r, roh = self.http("GET", "/jsqr.js")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/javascript; charset=utf-8"))
+        self.assertIn(b"jsQR", roh)
+        self.assertIn("script-src 'unsafe-inline' 'self'; img-src blob:", self.http("GET", "/")[0].getheader("Content-Security-Policy"))
+        self.api("passwort", {"passwort": "mein-passwort"})
+        self.assertEqual(self.api("tracker", {"datei": json.dumps(json.loads(GUT), separators=(",", ":")), "midi": ""}), {"ok": True})      # so steht es im Code
+
     def test_seite_und_automatisch_oeffnen(self):
         r, roh = self.http("GET", "/")
         self.assertEqual((r.status, b"<!doctype html>" in roh), (200, True))

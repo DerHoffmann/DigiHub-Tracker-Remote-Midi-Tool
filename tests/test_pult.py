@@ -128,6 +128,15 @@ class Programm(unittest.TestCase):
         self.assertEqual(self.t.befehle, [])
         self.assertEqual(konfig.belegung_laden(), ("b", self.t.keys))
 
+    def test_druck_kurz_vor_der_neuen_belegung_gilt_ihr_nicht(self):
+        """Die Schleife hat den Druck noch nicht abgeholt, wenn die neue Belegung kommt: er darf dort nichts ausloesen"""
+        with self.p.sperre:                                       # haelt die Schleife an
+            self.m.neu.append((1, True))
+            self.p._uebernehmen(self.p.lauf, {"rev": "b", "lamps": ".d" + "." * 62}, {"rev": "b", "keys": {"1": {"fn": "start", "color": "cyan"}}})
+            self.assertEqual(self.p.rev, "b")
+        time.sleep(0.3)
+        self.assertEqual(self.t.befehle, [])
+
     def test_stopp_eine_sekunde_halten(self):
         self.m.neu += [(1, True)]
         time.sleep(0.6)

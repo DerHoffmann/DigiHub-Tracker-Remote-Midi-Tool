@@ -385,6 +385,11 @@ class Pult:
             if lauf != self.lauf:
                 return
             if neu is not None:
+                try:
+                    for e in self.midi.ereignisse():          # noch nicht abgeholte Tasten gehoeren zur alten Belegung
+                        self.ereignis(e)
+                except Exception as exc:                      # gerade ausgesteckt, das behandelt die Schleife
+                    logging.info("MIDI: %s", exc)
                 self.rev, self.keys = str(neu.get("rev") or ""), neu["keys"]
                 self._fader_weg()
                 self.gehalten.clear()                         # eine schon gedrueckte Taste loest nichts Neues aus
