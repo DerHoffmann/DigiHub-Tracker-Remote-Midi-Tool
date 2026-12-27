@@ -18,7 +18,7 @@ The request also contains *(1.5.0)*:
 - `faders` *(1.7.0)*: `true`, this version can send faders
 - `fields`: 80 characters, `1` if the device has this button, otherwise `0`. Only sent while a device is open.
 - `sys` *(1.11)*: information about the computer for the diagnosis in the tracker, read every 10 seconds. Every entry is optional and missing if it is unknown. It never contains computer names, user names, keys or serial numbers.
-  - `os`: `windows mac linux raspberry`, `name`: for example `"Windows 11 Pro"`, `board`: for example `"Raspberry Pi 3 Model B Rev 1.2"`
+  - `os`: `windows mac linux raspberry`, `name`: for example `"Windows 11 Pro"` or `"Raspberry Pi 3B+ (Debian 13)"`, `board`: for example `"Raspberry Pi 3 Model B Rev 1.2"`
   - `temp`: °C, Raspberry Pi only. `uptime`: seconds since the computer started
   - `volt_low`, `volt_was`: undervoltage now, or since the start, Raspberry Pi only
   - `usb_ma`: highest current of the MIDI device by its own USB description, Linux only

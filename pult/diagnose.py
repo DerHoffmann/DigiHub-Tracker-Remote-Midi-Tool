@@ -83,7 +83,10 @@ def _linux(port):
     except (IndexError, ValueError):
         pass
     if modell.startswith("Raspberry Pi"):
-        out.update(os="raspberry", board=modell[:60])
+        kurz = re.sub(r" Rev [\d.]+$", "", modell).replace(" Model ", " ").replace(" Plus", "+")
+        kurz = re.sub(r"(\d) ([AB]\+?)(?= |$)", r"\1\2", kurz)   # "Raspberry Pi 3 Model B Plus Rev 1.3" -> "Raspberry Pi 3B+"
+        system = re.sub(r"GNU/Linux | \(.*", "", out.get("name", ""))
+        out.update(os="raspberry", board=modell[:60], name=(f"{kurz} ({system})" if system else kurz)[:60])
         try:
             out["temp"] = round(int(_text("/sys/class/thermal/thermal_zone0/temp")) / 1000, 1)
         except ValueError:

@@ -730,11 +730,15 @@ class MidiPulte(unittest.TestCase):
                    "/sys/class/thermal/thermal_zone0/temp": "51234", usb + "/product": "APC mini mk2", usb + "/bMaxPower": "100mA"}
         def suchen(muster):
             return ["/sys/class/sound/card1/device"] if "sound" in muster else []
-        erwartet = {"os": "raspberry", "name": "Debian GNU/Linux 13 (trixie)", "board": "Raspberry Pi 3 Model B Rev 1.2", "uptime": 3600, "temp": 51.2}
+        erwartet = {"os": "raspberry", "name": "Raspberry Pi 3B (Debian 13)", "board": "Raspberry Pi 3 Model B Rev 1.2", "uptime": 3600, "temp": 51.2}
         with mock.patch.object(diagnose, "_text", lambda p: dateien.get(p.replace("\\", "/"), "")), mock.patch.object(diagnose.glob, "glob", suchen), \
                 mock.patch.object(diagnose.os.path, "realpath", lambda _: usb + "/1-1:1.0"), mock.patch.object(diagnose, "_befehl") as befehl:
             befehl.return_value = "throttled=0x50000\n"
             self.assertEqual(diagnose._linux("APC mini mk2:APC mini mk2 Control"), {**erwartet, "volt_low": False, "volt_was": True, "usb_ma": 100})
+            for modell, name in (("3 Model B Plus Rev 1.3", "3B+"), ("4 Model B Rev 1.5", "4B"), ("5 Model B Rev 1.0", "5B"), ("Zero 2 W Rev 1.0", "Zero 2 W")):
+                dateien["/proc/device-tree/model"] = "Raspberry Pi " + modell
+                self.assertEqual(diagnose._linux("")["name"], f"Raspberry Pi {name} (Debian 13)")
+            dateien["/proc/device-tree/model"] = "Raspberry Pi 3 Model B Rev 1.2"
             befehl.return_value = "throttled=0x50005\n"
             self.assertEqual(diagnose._linux(""), {**erwartet, "volt_low": True, "volt_was": True})
             befehl.return_value = "Can't open device file: /dev/vcio"                           # nicht ermittelbar: weglassen
