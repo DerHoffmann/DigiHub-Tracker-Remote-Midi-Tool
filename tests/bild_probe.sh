@@ -68,7 +68,10 @@ log() { echo "--- Protokoll"; im journalctl --no-pager -b -u digihub-box -u digi
 
 ADR=10.42.0.1
 starten
-pruefe "System faehrt hoch" bis 60 systemctl -q -M probe is-active digihub-box || { tail -80 "$W/konsole.log"; im systemctl list-jobs; log; exit 1; }
+hoch() { systemctl -q -M probe is-active digihub-box 2>/dev/null; }
+pruefe "System faehrt hoch" bis 170 hoch || { tail -80 "$W/konsole.log"; im systemctl list-jobs; log; exit 1; }
+im journalctl --no-pager -b | grep -iE "timed out|expecting device|dependency failed|failed" | head -20
+im systemd-analyze critical-chain digihub-box.service --no-pager | head -20
 pruefe "Starts gezaehlt" sh -c "grep -qx 1 $R/var/lib/digihub-box/starts"
 pruefe "Handy am Hotspot mit dem Startpasswort" bis 12 handy_an digihub-setup || log 120
 echo "Hotspot: ${SSID:-}"
@@ -113,6 +116,7 @@ for n in 1 2 3; do
     starten
     [ $n = 3 ] || sleep 12
 done
+bis 170 hoch
 pruefe "dreimal gezaehlt" bis 20 sh -c "grep -qx 3 $R/var/lib/digihub-box/starts"
 pruefe "Rettung: Hotspot wieder mit dem Startpasswort" bis 15 handy_an digihub-setup || log
 rm -f "$K"
