@@ -53,7 +53,7 @@ Settings and log are in `~/Library/Application Support/DigiHub-Tracker-Remote-Mi
 
 ## Raspberry Pi image
 
-A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a phone and without a terminal. Not yet tested on a real Raspberry Pi.
+A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a phone and without a terminal. On a real Raspberry Pi 3B+ it starts and the page can be reached in the network. The OLED display and scanning the code are not confirmed there yet.
 
 1. Write `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` to an SD card with the [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**, no need to unpack it). Copying the file onto the card is not enough.
 2. Start the Raspberry Pi. After a minute or two it opens the hotspot `DigiHub-Midi-....`, password `digihub-setup`.

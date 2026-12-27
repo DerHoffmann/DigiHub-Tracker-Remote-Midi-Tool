@@ -728,22 +728,35 @@ class MidiPulte(unittest.TestCase):
         usb = "/sys/devices/usb1/1-1"
         dateien = {"/proc/device-tree/model": "Raspberry Pi 3 Model B Rev 1.2", "/etc/os-release": 'NAME="Debian"\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n', "/proc/uptime": "3600.52 100.1",
                    "/sys/class/thermal/thermal_zone0/temp": "51234", usb + "/product": "APC mini mk2", usb + "/bMaxPower": "100mA"}
+        platte = (12000, False)
+
         def suchen(muster):
             return ["/sys/class/sound/card1/device"] if "sound" in muster else []
-        erwartet = {"os": "raspberry", "name": "Raspberry Pi 3B (Debian 13)", "board": "Raspberry Pi 3 Model B Rev 1.2", "uptime": 3600, "temp": 51.2}
+        erwartet = {"os": "raspberry", "name": "Raspberry Pi 3B (Debian 13)", "board": "Raspberry Pi 3 Model B Rev 1.2", "uptime": 3600, "temp": 51.2, "disk_mb": 12000, "warn": []}
         with mock.patch.object(diagnose, "_text", lambda p: dateien.get(p.replace("\\", "/"), "")), mock.patch.object(diagnose.glob, "glob", suchen), \
-                mock.patch.object(diagnose.os.path, "realpath", lambda _: usb + "/1-1:1.0"), mock.patch.object(diagnose, "_befehl") as befehl:
+                mock.patch.object(diagnose.os.path, "realpath", lambda _: usb + "/1-1:1.0"), mock.patch.object(diagnose, "_platte", lambda: platte), mock.patch.object(diagnose, "_befehl") as befehl:
             befehl.return_value = "throttled=0x50000\n"
-            self.assertEqual(diagnose._linux("APC mini mk2:APC mini mk2 Control"), {**erwartet, "volt_low": False, "volt_was": True, "usb_ma": 100})
+            self.assertEqual(diagnose._linux("APC mini mk2:APC mini mk2 Control"), {**erwartet, "volt_low": False, "volt_was": True, "slow": False, "usb_ma": 100})
             for modell, name in (("3 Model B Plus Rev 1.3", "3B+"), ("4 Model B Rev 1.5", "4B"), ("5 Model B Rev 1.0", "5B"), ("Zero 2 W Rev 1.0", "Zero 2 W")):
                 dateien["/proc/device-tree/model"] = "Raspberry Pi " + modell
                 self.assertEqual(diagnose._linux("")["name"], f"Raspberry Pi {name} (Debian 13)")
             dateien["/proc/device-tree/model"] = "Raspberry Pi 3 Model B Rev 1.2"
             befehl.return_value = "throttled=0x50005\n"
-            self.assertEqual(diagnose._linux(""), {**erwartet, "volt_low": True, "volt_was": True})
+            self.assertEqual(diagnose._linux(""), {**erwartet, "volt_low": True, "volt_was": True, "slow": True, "warn": ["volt", "slow"]})
             befehl.return_value = "Can't open device file: /dev/vcio"                           # nicht ermittelbar: weglassen
             self.assertEqual(diagnose._linux("Anderes"), erwartet)
+            weg = "Iface Destination Gateway Flags RefCnt Use Metric Mask\n"
+            dateien.update({"/sys/class/thermal/thermal_zone0/temp": "80100", "/proc/meminfo": "MemTotal: 900000 kB\nMemAvailable:   50000 kB\n",
+                            "/proc/net/wireless": "Inter-| sta-|\n face | tus |\n wlan0: 0000   30.  -80.  -256        0      0",
+                            "/proc/net/route": weg + "wlan0 00000000 0118A8C0 0003 0 0 600 00000000"})
+            platte = (150, False)
+            d = diagnose._linux("")
+            self.assertEqual((d["warn"], d["ram_mb"], d["wifi_dbm"], d["disk_mb"]), (["hot", "disk", "memory", "wifi"], 50, -80, 150))
+            platte = (12000, True)
+            dateien["/proc/net/route"] += "\neth0 00000000 0118A8C0 0003 0 0 100 00000000"                     # Kabel steckt: WLAN egal
+            self.assertEqual(diagnose._linux("")["warn"], ["hot", "readonly", "memory"])
             dateien.clear()
+            platte = None
             self.assertEqual(diagnose._linux("x"), {"os": "linux"})
 
     GERAETE = {

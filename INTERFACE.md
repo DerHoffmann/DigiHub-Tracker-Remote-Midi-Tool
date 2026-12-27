@@ -21,6 +21,8 @@ The request also contains *(1.5.0)*:
   - `os`: `windows mac linux raspberry`, `name`: for example `"Windows 11 Pro"` or `"Raspberry Pi 3B+ (Debian 13)"`, `board`: for example `"Raspberry Pi 3 Model B Rev 1.2"`
   - `temp`: °C, Raspberry Pi only. `uptime`: seconds since the computer started
   - `volt_low`, `volt_was`: undervoltage now, or since the start, Raspberry Pi only
+  - `slow`: the processor is being slowed down right now, `disk_mb`: free space on the SD card, `ram_mb`: free memory, `wifi_dbm`: signal, only if the Raspberry Pi is connected by Wi-Fi. Raspberry Pi only *(1.11.1)*
+  - `warn`: list of current problems, empty if all is well, Raspberry Pi only *(1.11.1)*: `volt` undervoltage, `slow` processor slowed down, `hot` 80 °C or more, `readonly` SD card can only be read, probably defective, `disk` less than 200 MB free, `memory` less than 60 MB free, `wifi` signal below -75 dBm
   - `usb_ma`: highest current of the MIDI device by its own USB description, Linux only
   - `error`: current problem with the MIDI device, at most 200 characters
 
