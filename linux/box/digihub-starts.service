@@ -1,0 +1,14 @@
+[Unit]
+Description=DigiHub: count short starts
+DefaultDependencies=no
+RequiresMountsFor=/var/lib
+After=local-fs.target
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/local/lib/digihub-box/starts.sh
+
+[Install]
+WantedBy=sysinit.target

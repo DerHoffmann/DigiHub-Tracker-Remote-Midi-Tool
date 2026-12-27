@@ -1,0 +1,6 @@
+# The hotspot is only for the web interface, nothing is passed on to other networks
+table inet digihub {
+    chain forward {
+        type filter hook forward priority -10; policy drop;
+    }
+}

@@ -30,9 +30,9 @@ echo "[2/4] Tests..."
 python3 -c "
 import socket
 s = socket.create_server(('127.0.0.1', 0)); s.settimeout(1)
-socket.create_connection(s.getsockname(), 1)" 2>/dev/null && python3 tests/test_pult.py 2>/dev/null || {
+socket.create_connection(s.getsockname(), 1)" 2>/dev/null && python3 tests/test_pult.py 2>/dev/null && python3 tests/test_box.py 2>/dev/null || {
     # WSL in "Mirrored" mode: 127.0.0.1 does not work there, so test in a separate network
-    unshare -rn sh -c 'ip link set lo up && python3 tests/test_pult.py' > "$WORK/test.log" 2>&1 || { cat "$WORK/test.log"; echo "ERROR: tests"; exit 1; }
+    unshare -rn sh -c 'ip link set lo up && python3 tests/test_pult.py && python3 tests/test_box.py' > "$WORK/test.log" 2>&1 || { cat "$WORK/test.log"; echo "ERROR: tests"; exit 1; }
 }
 echo "Tests passed"
 
@@ -40,7 +40,7 @@ echo "[3/4] Building program..."
 python3 -m venv --system-site-packages "$WORK/venv"
 "$WORK/venv/bin/pip" install -q --disable-pip-version-check pyinstaller
 "$WORK/venv/bin/python" -m PyInstaller --noconfirm --clean --onefile --name "$NAME" --paths "$PWD" --specpath "$WORK" --workpath "$WORK/build" \
-    --distpath "$WORK/dist" --log-level WARN --collect-submodules midi_pulte --hidden-import rtmidi \
+    --distpath "$WORK/dist" --log-level WARN --collect-submodules midi_pulte --hidden-import rtmidi --add-data "$PWD/pult/box.html:." \
     --exclude-module pult.fenster --exclude-module webview --exclude-module PIL --exclude-module pystray digihub_pult.py
 "$WORK/dist/$NAME" --version
 
@@ -48,6 +48,7 @@ echo "[4/4] Creating packages..."
 mkdir -p "$OUT"
 paket() {                              # $1 = suffix; content is in $WORK/$1
     cp linux/install.sh linux/digihub-pult.service "$WORK/$1/"
+    cp -r linux/box "$WORK/$1/"
     cp README.md "$WORK/$1/" 2>/dev/null || true
     chmod -R u=rwX,go=rX "$WORK/$1"
     tar -C "$WORK" --owner=0 --group=0 --transform "s,^$1,${NAME}_$VERSION," -czf "$OUT/${NAME}_${VERSION}_linux_$1.tar.gz" "$1"
@@ -57,9 +58,9 @@ cp "$WORK/dist/$NAME" "$WORK/$ARCH/"
 chmod 755 "$WORK/$ARCH/$NAME"
 paket "$ARCH"
 cp digihub_pult.py "$WORK/source/"
-cp pult/{__init__,einrichten,kern,konfig,midi,warten}.py "$WORK/source/pult/"
+cp pult/{__init__,box,einrichten,kern,konfig,midi,update,warten}.py pult/box.html "$WORK/source/pult/"
 cp -r midi_pulte "$WORK/source/"
-(cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.einrichten, pult.midi") || { echo "ERROR: a file is missing in the source package"; exit 1; }
+(cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.box, pult.einrichten, pult.midi") || { echo "ERROR: a file is missing in the source package"; exit 1; }
 paket source
 cp linux/install.sh "$OUT/install.sh"          # own file in the release: downloads the right package
 ls -l "$OUT"

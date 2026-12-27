@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>DigiHub Midi</title>
+<style>
+:root{color-scheme:dark;--bg:#0E1218;--panel:#161B22;--line:#2B3440;--txt:#E6EAF0;--mut:#9AA6B5;--acc:#38BDF8;--ok:#34D399;--bad:#F87171;--warn:#FBBF24;--pur:#A78BFA}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0 auto;max-width:560px;padding:18px max(16px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:21px;margin:0 0 14px} h2{font-size:17px;margin:0 0 4px} p{margin:0;color:var(--mut);font-size:14px}
+section{margin-top:14px;padding:16px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+label{display:block;margin-top:12px;color:var(--mut);font-size:14px}
+input,select{width:100%;min-height:46px;margin-top:5px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0A0F17;color:var(--txt);font:inherit}
+button{width:100%;min-height:48px;margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#1D2530;color:var(--txt);font:inherit;font-weight:600;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#06202E} button:disabled{opacity:.55} :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.zwei{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:10px} .halb{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.zeile{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-top:1px solid var(--line);font-size:15px} .zeile:first-of-type{border:0}
+.zeile span{color:var(--mut);flex:none} .zeile b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.msg{min-height:0;margin-top:10px;color:var(--bad);font-size:14px} .msg.gut{color:var(--ok)} .msg:empty{display:none}
+details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);font-size:15px} .fuss{margin-top:16px;text-align:center;font-size:13px}
+</style></head><body>
+<h1>DigiHub Midi</h1>
+<section id="login" hidden><h2 id="lt"></h2><p id="lh"></p>
+  <form id="lf"><label><span data-t="pw"></span><input id="lp" type="password" autocomplete="current-password" required></label>
+  <label id="lw" hidden><span data-t="pw2"></span><input id="lp2" type="password" autocomplete="new-password"></label>
+  <button class="pri" id="lb"></button></form><div class="msg" id="lm" role="alert"></div></section>
+<main id="haupt" hidden>
+<section><h2 data-t="status"></h2>
+  <div class="zeile"><span data-t="tracker"></span><b id="s_t"></b></div><div class="zeile"><span data-t="pult"></span><b id="s_p"></b></div>
+  <div class="zeile"><span>LAN</span><b id="s_l"></b></div><div class="zeile"><span data-t="wlan"></span><b id="s_w"></b></div>
+  <div class="zeile" id="s_hz"><span>Hotspot</span><b id="s_h"></b></div>
+  <button type="button" id="fertig" data-t="hs_aus" hidden></button><div class="msg" id="sm" role="alert"></div></section>
+<section><h2 data-t="t_titel"></h2><p data-t="t_hilfe"></p><p id="t_hot" data-t="t_hot" hidden></p>
+  <input id="datei" type="file" accept=".json,application/json" hidden><button type="button" class="pri" id="imp" data-t="imp"></button>
+  <details id="hand"><summary data-t="hand"></summary><form id="tf">
+    <div class="zwei"><label><span data-t="ip"></span><input id="ip" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.10"></label>
+    <label><span>Port</span><input id="port" inputmode="numeric" placeholder="8100"></label></div>
+    <label><span data-t="key"></span><input id="key" type="password" autocomplete="off"></label>
+    <label><span data-t="pult"></span><select id="midi"></select></label><button class="pri" data-t="speichern"></button></form></details>
+  <div class="msg" id="tm" role="alert"></div></section>
+<section id="wl"><h2 data-t="wlan"></h2><p id="w_hilfe"></p><form id="wf">
+  <label><span data-t="w_netz"></span><select id="netz"></select></label>
+  <label id="ssidz" hidden><span data-t="w_name"></span><input id="ssid" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></label>
+  <label id="wpz"><span data-t="w_pw"></span><input id="wp" type="password" autocomplete="off"></label>
+  <label><span data-t="land"></span><select id="land"></select></label>
+  <div class="halb"><button type="button" id="such" data-t="w_such"></button><button class="pri" data-t="verb"></button></div></form>
+  <div class="msg" id="wm" role="alert"></div></section>
+<section><h2 data-t="geraet"></h2>
+  <button type="button" id="upd" data-t="u_such"></button>
+  <details><summary data-t="pw_neu"></summary><form id="pf"><label><span data-t="pw_n"></span><input id="p1" type="password" autocomplete="new-password"></label>
+  <label><span data-t="pw2"></span><input id="p2" type="password" autocomplete="new-password"></label><button data-t="speichern"></button></form></details>
+  <button type="button" id="neust" data-t="neust"></button><div class="msg" id="gm" role="alert"></div></section>
+<p class="fuss" id="fuss"></p>
+</main>
+<script>
+const $ = i => document.getElementById(i);
+const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort", pw_neu: "Passwort ändern", l_an: "Anmelden", l_neu: "Passwort festlegen", l_neu2: "Mindestens 8 Zeichen, ohne Umlaute. Es schützt diese Seite und den Hotspot.", l_an2: "Vergessen? Den Strom dreimal kurz hintereinander trennen und wieder einstecken, dabei jedes Mal etwa 20 Sekunden warten. Danach öffnet sich der Hotspot mit dem Startpasswort.",
+  status: "Status", tracker: "Tracker", pult: "MIDI-Pult", wlan: "WLAN", t_titel: "Verbindung zum Tracker", t_hilfe: "Die Datei pult.json bekommst du im Tracker unter Remote MIDI. Sie enthält Adresse und Schlüssel.", t_hot: "Geht die Dateiauswahl nicht auf? Dann öffne http://10.42.0.1 im normalen Browser, zum Beispiel in Safari.", imp: "pult.json importieren", hand: "Von Hand eintragen", ip: "IP-Adresse des Trackers", key: "Schlüssel", speichern: "Speichern", key_da: "gespeichert, zum Ändern neu eingeben", auto: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
+  w_netz: "Netzwerk", w_name: "Name des WLANs", w_pw: "WLAN-Passwort", land: "Land", w_such: "Neu suchen", verb: "Verbinden", w_anderes: "Anderes Netzwerk …", w_keine: "Kein WLAN gefunden", w_hot: "Mach das zum Schluss: Beim Verbinden geht der Hotspot aus. Verbinde dein Handy dann mit demselben WLAN und öffne ", w_hot2: ". Klappt es nicht, kommt der Hotspot nach etwa einer Minute wieder.", w_lauf: "Verbinde mit „#“ …", w_fehl: "Mit „#“ hat es nicht geklappt. Stimmt das Passwort?", w_firma: "geht hier nicht",
+  geraet: "Gerät", u_such: "Nach Updates suchen", u_sucht: "Suche …", u_neu: "Version # installieren", u_akt: "Das ist die neueste Version.", u_lauf: "Update läuft. Das Pult ist kurz getrennt.", neust: "Neu starten", neust_f: "Jetzt neu starten? Das Pult ist dann etwa eine Minute aus.", neust_l: "Startet neu. Die Seite ist in etwa einer Minute wieder da.",
+  hs_aus: "Fertig, Hotspot ausschalten", hs_l: "Der Hotspot geht aus. Ab jetzt im LAN: ", nein: "nicht verbunden", kein: "keins eingesteckt", belegt: "belegt", gut: "Gespeichert, das Pult verbindet sich.", pw_ok: "Passwort geändert. Es gilt ab dem nächsten Start auch für den Hotspot.",
+  z_verbunden: "Verbunden, Raum #", z_getrennt: "Nicht erreichbar", z_abgelehnt: "Schlüssel abgelehnt", z_start: "Verbinde …", z_leer: "Noch nicht eingerichtet", z_: "Dienst startet …", weg_seite: "Keine Verbindung zum Gerät. Bist du im richtigen WLAN?",
+  e_passwort_falsch: "Das Passwort stimmt nicht.", e_warten: "Zu viele Versuche. Bitte 30 Sekunden warten.", e_passwort_form: "Bitte 8 bis 63 Zeichen, ohne Umlaute.", e_passwort_start: "Bitte ein anderes Passwort als das Startpasswort wählen.", e_pw2: "Die Passwörter sind verschieden.", e_datei: "Das ist keine gültige pult.json aus dem Tracker.", e_ip: "Bitte die IP-Adresse eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Das konnte nicht gespeichert werden.",
+  e_ssid: "Bitte den Namen des WLANs eintragen.", e_wlan_art: "Diese Art von WLAN geht hier nicht. Bitte ein WLAN mit normalem Passwort nehmen.", e_wlan_passwort: "Das WLAN-Passwort hat mindestens 8 Zeichen.", e_taetig: "Es läuft schon ein Versuch.", e_kein_lan: "Ohne LAN-Kabel wäre das Gerät dann nicht mehr erreichbar.", e_github: "GitHub antwortet nicht. Hat das Gerät Internet?", e_update: "Das Update konnte nicht gestartet werden."};
+const EN = {pw: "Password", pw2: "Repeat password", pw_n: "New password", pw_neu: "Change password", l_an: "Sign in", l_neu: "Choose a password", l_neu2: "At least 8 characters, plain letters, digits and symbols. It protects this page and the hotspot.", l_an2: "Forgotten? Unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password.",
+  status: "Status", tracker: "Tracker", pult: "MIDI desk", wlan: "Wi-Fi", t_titel: "Connection to the tracker", t_hilfe: "The tracker offers the file pult.json under Remote MIDI. It contains address and key.", t_hot: "The file picker does not open? Then open http://10.42.0.1 in your normal browser, for example Safari.", imp: "Import pult.json", hand: "Enter by hand", ip: "Tracker IP address", key: "Key", speichern: "Save", key_da: "saved, type to replace", auto: "Detect automatically", nicht: "not supported", weg: "not plugged in",
+  w_netz: "Network", w_name: "Wi-Fi name", w_pw: "Wi-Fi password", land: "Country", w_such: "Search again", verb: "Connect", w_anderes: "Other network …", w_keine: "No Wi-Fi found", w_hot: "Do this last: connecting turns the hotspot off. Then join the same Wi-Fi with your phone and open ", w_hot2: ". If it fails, the hotspot comes back after about a minute.", w_lauf: "Connecting to “#” …", w_fehl: "Could not connect to “#”. Is the password correct?", w_firma: "not possible here",
+  geraet: "Device", u_such: "Check for updates", u_sucht: "Checking …", u_neu: "Install version #", u_akt: "This is the latest version.", u_lauf: "Updating. The desk is disconnected for a moment.", neust: "Restart", neust_f: "Restart now? The desk will be off for about a minute.", neust_l: "Restarting. The page is back in about a minute.",
+  hs_aus: "Done, turn the hotspot off", hs_l: "The hotspot is turning off. From now on in the LAN: ", nein: "not connected", kein: "none plugged in", belegt: "busy", gut: "Saved, the desk is connecting.", pw_ok: "Password changed. The hotspot uses it from its next start.",
+  z_verbunden: "Connected, room #", z_getrennt: "Not reachable", z_abgelehnt: "Key rejected", z_start: "Connecting …", z_leer: "Not set up yet", z_: "Service is starting …", weg_seite: "No connection to the device. Are you in the right Wi-Fi?",
+  e_passwort_falsch: "Wrong password.", e_warten: "Too many attempts. Please wait 30 seconds.", e_passwort_form: "Please use 8 to 63 plain characters.", e_passwort_start: "Please choose a password other than the start password.", e_pw2: "The passwords are different.", e_datei: "This is not a valid pult.json from the tracker.", e_ip: "Please enter the IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "This could not be saved.",
+  e_ssid: "Please enter the Wi-Fi name.", e_wlan_art: "This kind of Wi-Fi does not work here. Please use one with a normal password.", e_wlan_passwort: "The Wi-Fi password has at least 8 characters.", e_taetig: "An attempt is already running.", e_kein_lan: "Without a LAN cable the device could no longer be reached.", e_github: "GitHub does not answer. Does the device have internet?", e_update: "The update could not be started."};
+const T = navigator.language.toLowerCase().startsWith("de") ? DE : EN;
+document.documentElement.lang = T === DE ? "de" : "en";
+document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[e.dataset.t]; });
+const melde = (id, t, gut) => { $(id).textContent = t || ""; $(id).className = gut ? "msg gut" : "msg"; };
+let neu = false, gefuellt = false, liste = "", netze = "", version = "", lauf = 0, wlanFehler = "";
+async function api(was, d) {
+  const r = await fetch("/api/" + was, {method: "POST", headers: {"X-DigiHub": "1", "Content-Type": "application/json"}, body: JSON.stringify(d || {})});
+  if (r.status === 401) { anfang(); throw new Error("401"); }
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+/* eine Aktion mit Meldung darunter; gibt die Antwort zurueck, wenn sie geklappt hat */
+async function tu(id, was, d, gut) {
+  melde(id, "");
+  try { const r = await api(was, d); melde(id, r.fehler ? T["e_" + r.fehler] : gut, !r.fehler); return r.fehler ? null : r; } catch (e) { if (e.message !== "401") melde(id, T.weg_seite); return null; }
+}
+async function anfang() {
+  const nr = ++lauf; $("haupt").hidden = true;
+  let s; try { s = await api("start"); } catch (e) { setTimeout(() => nr === lauf && anfang(), 3000); return; }
+  if (s.angemeldet) { $("login").hidden = true; $("haupt").hidden = false; stand(nr); return; }
+  neu = s.offen; $("login").hidden = false; $("lw").hidden = !neu; $("lp").autocomplete = neu ? "new-password" : "current-password"; $("lt").textContent = $("lb").textContent = neu ? T.l_neu : T.l_an; $("lh").textContent = neu ? T.l_neu2 : T.l_an2;
+}
+$("lf").onsubmit = async e => { e.preventDefault(); if (neu && $("lp").value !== $("lp2").value) return melde("lm", T.e_pw2);
+  if (await tu("lm", neu ? "passwort" : "anmelden", {passwort: $("lp").value})) { $("lp").value = $("lp2").value = ""; anfang(); } };
+function auswahl(s, punkte, wert) { s.innerHTML = ""; punkte.forEach(([w, t, aus]) => { const o = new Option(t, w); o.disabled = !!aus; s.add(o); }); s.value = wert; if (s.selectedIndex < 0) s.selectedIndex = 0; }
+function netzArt() { const o = $("netz").value; $("ssidz").hidden = o !== "*"; const n = JSON.parse(netze || "[]").find(x => "=" + x.ssid === o); $("wpz").hidden = !!n && n.art === "offen"; }
+function zeigen(s) {
+  const p = s.pult, n = s.netz, z = p.zustand || "";
+  $("s_t").textContent = T["z_" + z].replace("#", p.raum || "–"); $("s_t").style.color = {verbunden: "var(--ok)", getrennt: "var(--bad)", abgelehnt: "var(--pur)"}[z] || "";
+  $("s_p").textContent = p.geraet || (p.geraet_fehler ? T.belegt : T.kein); $("s_l").textContent = n.lan || T.nein; $("s_w").textContent = n.wlan ? `${n.wlan_name} · ${n.wlan}` : T.nein;
+  $("s_hz").hidden = !n.hotspot; $("s_h").textContent = n.hotspot; $("fertig").hidden = !(n.hotspot && n.lan && s.hat_schluessel); $("wl").hidden = !n.wlan_da;
+  $("t_hot").hidden = !n.hotspot; $("w_hilfe").textContent = n.hotspot ? T.w_hot + s.adresse + T.w_hot2 : ""; $("fuss").textContent = `Version ${s.version} · ${s.adresse}`;
+  if (n.taetig) melde("wm", T.w_lauf.replace("#", n.taetig), true); else if (n.fehler) melde("wm", T.w_fehl.replace("#", n.fehler)); else if (wlanFehler) melde("wm", "");
+  wlanFehler = n.taetig || n.fehler;
+  if (s.update) melde("gm", T.u_lauf, true); if (version && version !== s.version) location.reload(); version = s.version;
+  const g = p.geraete || [], gk = JSON.stringify([g, s.midi]);
+  if (gk !== liste && document.activeElement !== $("midi")) { const alt = gefuellt ? $("midi").value : s.midi, l = [["", T.auto], ...g.map(([w, ok]) => [w, ok ? w : `${w} (${T.nicht})`, !ok])];
+    if (alt && !g.some(x => x[0] === alt)) l.push([alt, `${alt} (${T.weg})`]); auswahl($("midi"), l, alt); liste = gk; }
+  const nk = JSON.stringify(n.netze);
+  if ((nk !== netze || !$("netz").options.length) && document.activeElement !== $("netz")) { const alt = $("netz").value; netze = nk;
+    auswahl($("netz"), [...n.netze.map(x => ["=" + x.ssid, `${x.ssid} (${["firma", "alt"].includes(x.art) ? T.w_firma : x.signal + " %"})`, ["firma", "alt"].includes(x.art)]), ["*", T.w_anderes]], alt); netzArt(); }
+  if (!gefuellt) { gefuellt = true; $("ip").value = s.ip; $("port").value = s.port; auswahl($("land"), s.laender.map(x => [x, new Intl.DisplayNames([document.documentElement.lang], {type: "region"}).of(x)]), n.land); }
+  $("key").placeholder = s.hat_schluessel ? T.key_da : "";
+}
+async function stand(nr) {
+  if (nr !== lauf) return;
+  try { const s = await api("stand"); if (nr !== lauf) return; zeigen(s); if ($("sm").dataset.weg) { melde("sm", ""); $("sm").dataset.weg = ""; } }
+  catch (e) { if (e.message === "401") return; melde("sm", T.weg_seite); $("sm").dataset.weg = "1"; }
+  setTimeout(stand, 2500, nr);
+}
+$("imp").onclick = () => $("datei").click();
+$("datei").onchange = async () => { const f = $("datei").files[0]; $("datei").value = ""; if (!f) return; if (f.size > 20000) return melde("tm", T.e_datei);
+  if (await tu("tm", "tracker", {datei: await f.text(), midi: $("midi").value}, T.gut)) { gefuellt = false; $("key").value = ""; } };
+$("tf").onsubmit = async e => { e.preventDefault(); if (await tu("tm", "tracker", {ip: $("ip").value, port: $("port").value, schluessel: $("key").value, midi: $("midi").value}, T.gut)) $("key").value = ""; };
+$("netz").onchange = netzArt;
+$("such").onclick = async () => { $("such").disabled = true; const r = await tu("wm", "suchen"); if (r && !r.netze.length) melde("wm", T.w_keine); $("such").disabled = false; };
+$("wf").onsubmit = async e => { e.preventDefault(); const s = $("netz").value === "*" ? $("ssid").value : $("netz").value.slice(1);
+  if (await tu("wm", "wlan", {ssid: s, passwort: $("wpz").hidden ? "" : $("wp").value, land: $("land").value}, T.w_lauf.replace("#", s))) $("wp").value = ""; };
+$("fertig").onclick = async () => { const a = $("s_l").textContent; await tu("sm", "fertig", {}, T.hs_l + "http://" + a); };
+$("upd").onclick = async () => { const b = $("upd"), v = b.dataset.v; b.disabled = true;
+  if (v) { if (await tu("gm", "update", {}, T.u_lauf)) { b.dataset.v = ""; b.textContent = T.u_such; } }
+  else { b.textContent = T.u_sucht; const r = await tu("gm", "update_suchen"); b.dataset.v = r && r.version || ""; b.textContent = b.dataset.v ? T.u_neu.replace("#", r.version) : T.u_such; if (r && !r.version) melde("gm", T.u_akt, true); }
+  b.disabled = false; };
+$("pf").onsubmit = async e => { e.preventDefault(); if ($("p1").value !== $("p2").value) return melde("gm", T.e_pw2); if (await tu("gm", "passwort", {passwort: $("p1").value}, T.pw_ok)) $("p1").value = $("p2").value = ""; };
+$("neust").onclick = () => { if (confirm(T.neust_f)) tu("gm", "neustart", {}, T.neust_l); };
+anfang();
+</script></body></html>

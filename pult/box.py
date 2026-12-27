@@ -1,0 +1,586 @@
+"""Raspberry-Pi-Image: Hotspot, WLAN und Weboberflaeche zum Einrichten ohne Terminal.   digihub-pult --box
+
+Laeuft als root neben dem eigentlichen Dienst (digihub-pult) und spricht mit dem NetworkManager ueber nmcli. Der Hotspot geht an,
+wenn noch nichts eingerichtet ist, wenn es kein Netz gibt oder wenn der Pi dreimal kurz hintereinander neu gestartet wurde.
+Im dritten Fall (Rettung) gilt am Hotspot wieder das Startpasswort, und es laesst sich ein neues Passwort setzen."""
+
+import hmac
+import http.server
+import ipaddress
+import json
+import logging
+import os
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+from pult import PULT_VERSION, einrichten, konfig, update
+
+ORDNER = os.environ.get("DIGIHUB_BOX_ORDNER", "/var/lib/digihub-box")
+STARTS = os.path.join(ORDNER, "starts")                    # zaehlt linux/box/starts.sh ganz frueh beim Hochfahren
+STARTS_JETZT = os.environ.get("DIGIHUB_BOX_STARTS", "/run/digihub-starts")
+STAND = os.environ.get("DIGIHUB_BOX_STAND", "/run/digihub-pult/stand.json")
+UPDATE_LOG = "/run/digihub-update.log"
+STARTPASSWORT = "digihub-setup"
+HOTSPOT_IP, HOTSPOT_NETZ = "10.42.0.1", ipaddress.ip_network("10.42.0.0/24")
+HOTSPOT, WLAN, WLAN_NEU = "digihub-hotspot", "digihub-wlan", "digihub-wlan-neu"
+ADRESSE = "http://digihub-midi.local"
+
+RETTUNG_AB = 3             # so viele kurze Starts hintereinander
+LANG_GENUG_S = 60.0        # danach zaehlt ein Start nicht mehr als kurz
+OHNE_NETZ_S = 60.0         # so lange ohne Netz, dann kommt der Hotspot
+NEUER_VERSUCH_S = 300.0    # so oft versucht der Hotspot ohne Teilnehmer wieder das eingerichtete WLAN
+TAKT_S = 5.0
+SITZUNG_S = 12 * 3600
+MAX_BODY = 65536
+LAENDER = ("DE", "AT", "CH", "BE", "CZ", "DK", "ES", "FR", "GB", "IT", "LU", "NL", "PL", "SE", "US")
+
+
+def zerlegen(zeile):
+    """Zeile von nmcli -t: Felder mit : getrennt, im Text steht \\: und \\\\"""
+    return [re.sub(r"\\(.)", r"\1", f) for f in re.findall(r"(?:^|:)((?:\\.|[^:\\])*)", zeile)]
+
+
+def ausfuehren(*a, zeit=30):
+    """-> (Rueckgabe, Ausgabe)"""
+    try:
+        r = subprocess.run(a, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=zeit,
+                           env={**einrichten.umgebung(), "LC_ALL": "C.UTF-8"})
+        return r.returncode, r.stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 1, str(exc)
+
+
+def eingerichtet():
+    c = konfig.laden()
+    return bool(c["ip"] and c["schluessel"])
+
+
+# ---------------------------------------------------------------- Einstellungen der Box
+class Ablage:
+    """Passwort und Land. Das Passwort steht im Klartext in einer Datei nur fuer root, denn der Hotspot (WPA2) braucht es so."""
+
+    def __init__(self):
+        try:
+            with open(os.path.join(ORDNER, "box.json"), encoding="utf-8") as f:
+                self.d = json.load(f)
+        except (OSError, ValueError):
+            self.d = {}
+        if not isinstance(self.d, dict):
+            self.d = {}
+
+    @property
+    def hat_passwort(self):
+        return bool(self.d.get("passwort"))
+
+    @property
+    def land(self):
+        return self.d.get("land") if self.d.get("land") in LAENDER else "DE"
+
+    def setzen(self, **neu):
+        self.d.update(neu)
+        konfig.datei_schreiben(os.path.join(ORDNER, "box.json"), self.d)
+
+    def passwort_stimmt(self, passwort):
+        return self.hat_passwort and hmac.compare_digest(passwort.encode("utf-8"), self.d["passwort"].encode("utf-8"))
+
+
+# ---------------------------------------------------------------- Netzwerk
+class Netz:
+    def __init__(self, ablage, lauf=ausfuehren):
+        self.ablage, self.lauf = ablage, lauf
+        self.sperre = threading.RLock()                    # nur einer stellt am WLAN
+        self.karte = ""
+        self.hotspot, self.hotspot_seit = False, 0.0
+        self.netz_zuletzt = time.monotonic()
+        self.liste, self.taetig, self.fehler = [], "", ""
+        self.rettung = self._starts() >= RETTUNG_AB
+        self.erster, self.suchlauf = True, 0
+
+    @staticmethod
+    def _starts():
+        try:
+            with open(STARTS_JETZT, encoding="ascii") as f:
+                return int(f.read())
+        except (OSError, ValueError):
+            return 0
+
+    def nm(self, *a, zeit=30):
+        return self.lauf("nmcli", *a, zeit=zeit)
+
+    def vorbereiten(self):
+        """Raspberry Pi OS sperrt das WLAN, bis ein Land gewaehlt ist"""
+        self.lauf("iw", "reg", "set", self.ablage.land)
+        self.lauf("rfkill", "unblock", "wifi")
+        self.nm("radio", "wifi", "on")
+        self.nm("con", "delete", WLAN_NEU)                 # Rest von einem Stromausfall mitten im Verbinden
+
+    def geraete(self):
+        """{"ethernet": [(Name, verbunden)], "wifi": [...]}"""
+        out = {"ethernet": [], "wifi": []}
+        for z in self.nm("-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev")[1].splitlines():
+            f = zerlegen(z)
+            if len(f) == 4 and f[1] in out:
+                out[f[1]].append((f[0], f[2] == "connected", f[3]))
+        self.karte = out["wifi"][0][0] if out["wifi"] else ""
+        return out
+
+    def adresse(self, geraet):
+        z = self.nm("-g", "IP4.ADDRESS", "dev", "show", geraet)[1].split("|")[0].strip().splitlines()
+        return z[0].split("/")[0].strip() if z else ""
+
+    def hat_wlan(self):
+        return self.nm("-t", "-f", "NAME", "con", "show", WLAN)[0] == 0
+
+    def suchen(self):
+        """WLANs der Umgebung. Waehrend der Hotspot laeuft, koennen das viele Pis nicht: Dann bleibt die alte Liste."""
+        with self.sperre:
+            code, text = self.nm("-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes", zeit=40)
+            eigene, netze = self.ssid(), {}
+            for z in text.splitlines() if code == 0 else ():
+                f = zerlegen(z)
+                if len(f) == 3 and f[0] and f[0] != eigene and f[1].isdigit():
+                    if f[0] not in netze or int(f[1]) > netze[f[0]]["signal"]:
+                        netze[f[0]] = {"ssid": f[0], "signal": int(f[1]), "art": self.art(f[2])}
+            if netze:
+                self.liste = sorted(netze.values(), key=lambda n: -n["signal"])[:40]
+            return self.liste
+
+    @staticmethod
+    def art(sicherheit):
+        s = sicherheit.split()
+        if "802.1X" in s:
+            return "firma"                                 # Anmeldung mit Benutzername, geht hier nicht
+        if "WPA3" in s and "WPA2" not in s and "WPA1" not in s:
+            return "sae"
+        return "psk" if any(x.startswith("WPA") for x in s) else "alt" if "WEP" in s else "offen"
+
+    # ---------------------------------------------------- Hotspot
+    def ssid(self):
+        try:
+            with open(f"/sys/class/net/{self.karte}/address", encoding="ascii") as f:
+                return "DigiHub-Midi-" + f.read().strip().replace(":", "")[-4:].upper()
+        except OSError:
+            return "DigiHub-Midi-Setup"
+
+    def hotspot_an(self, passwort=None):
+        with self.sperre:
+            if not self.karte and not self.geraete()["wifi"]:
+                return False
+            if passwort is None:
+                passwort = self._hotspot_passwort()
+            self.nm("con", "delete", HOTSPOT)
+            code, text = self.nm("con", "add", "type", "wifi", "ifname", self.karte, "con-name", HOTSPOT, "autoconnect", "no", "ssid", self.ssid(),
+                                 "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg", "802-11-wireless.channel", "6",
+                                 "802-11-wireless-security.key-mgmt", "wpa-psk", "802-11-wireless-security.proto", "rsn",
+                                 "802-11-wireless-security.pairwise", "ccmp", "802-11-wireless-security.group", "ccmp",
+                                 "802-11-wireless-security.pmf", "1", "802-11-wireless-security.psk", passwort,
+                                 "ipv4.method", "shared", "ipv4.addresses", HOTSPOT_IP + "/24", "ipv6.method", "disabled")
+            if code == 0:
+                code, text = self.nm("-w", "30", "con", "up", HOTSPOT, zeit=45)
+            self.hotspot, self.hotspot_seit = code == 0, time.monotonic()
+            if code:
+                logging.warning("Hotspot: %s", text.strip()[-300:])
+            else:
+                logging.info("Hotspot %s is on%s", self.ssid(), " (rescue)" if self.rettung else "")
+            return self.hotspot
+
+    def _hotspot_passwort(self):
+        return self.ablage.d["passwort"] if self.ablage.hat_passwort and not self.rettung else STARTPASSWORT
+
+    def hotspot_aus(self):
+        with self.sperre:
+            self.nm("con", "down", HOTSPOT)
+            self.hotspot = False
+            self.netz_zuletzt = time.monotonic()
+            self.rettung_ende()
+
+    def rettung_ende(self):
+        self.rettung = False
+        try:
+            os.remove(STARTS_JETZT)
+        except OSError:
+            pass
+
+    def teilnehmer(self):
+        return "Station" in self.lauf("iw", "dev", self.karte, "station", "dump")[1]
+
+    # ---------------------------------------------------- WLAN
+    def verbinden(self, ssid, passwort, land):
+        """Neues WLAN ausprobieren. Klappt es nicht, bleibt das alte Profil, und der Hotspot kommt zurueck."""
+        with self.sperre:
+            self.taetig, self.fehler = ssid, ""
+            hotspot = self.hotspot
+            try:
+                time.sleep(1.5)                            # die Antwort soll das Handy noch erreichen
+                if land != self.ablage.land:
+                    self.ablage.setzen(land=land)
+                self.lauf("iw", "reg", "set", land)
+                bekannt = next((n for n in self.liste if n["ssid"] == ssid), None)
+                art = bekannt["art"] if bekannt else "psk" if passwort else "offen"
+                a = ["con", "add", "type", "wifi", "ifname", self.karte, "con-name", WLAN_NEU, "autoconnect", "no", "ssid", ssid]
+                if not bekannt:
+                    a += ["802-11-wireless.hidden", "yes"]
+                if passwort:
+                    a += ["802-11-wireless-security.key-mgmt", "sae" if art == "sae" else "wpa-psk", "802-11-wireless-security.psk", passwort]
+                self.nm("con", "delete", WLAN_NEU)
+                code, text = self.nm(*a)
+                if code == 0:
+                    if hotspot:
+                        self.nm("con", "down", HOTSPOT)
+                        self.hotspot = False
+                    code, text = self.nm("-w", "45", "con", "up", WLAN_NEU, zeit=60)
+                if code == 0:
+                    self.nm("con", "delete", WLAN)
+                    self.nm("con", "modify", WLAN_NEU, "connection.id", WLAN, "connection.autoconnect", "yes")
+                    self.netz_zuletzt = time.monotonic()
+                    self.rettung_ende()
+                    logging.info("Wi-Fi connected")
+                    return True
+                logging.warning("Wi-Fi: %s", text.strip()[-300:])
+                self.fehler = ssid
+                self.nm("con", "delete", WLAN_NEU)
+                if hotspot:
+                    self.hotspot_an()
+                elif self.hat_wlan():
+                    self.nm("-w", "30", "con", "up", WLAN, zeit=45)
+                return False
+            finally:
+                self.taetig = ""
+
+    def wlan_vergessen(self):
+        with self.sperre:
+            self.nm("con", "delete", WLAN)
+
+    # ---------------------------------------------------- Ueberwachung
+    def schritt(self):
+        """Alle paar Sekunden: Braucht es den Hotspot?"""
+        with self.sperre:
+            g, jetzt = self.geraete(), time.monotonic()
+            lan = any(an for _, an, _ in g["ethernet"])
+            wlan = any(an and name != HOTSPOT for _, an, name in g["wifi"])
+            if self.hotspot and not any(an and name == HOTSPOT for _, an, name in g["wifi"]):
+                self.hotspot = False                       # ist von selbst ausgefallen
+            if lan or wlan:
+                self.netz_zuletzt = jetzt
+            if self.hotspot:
+                fertig = self.ablage.hat_passwort and eingerichtet()
+                if fertig and jetzt - self.hotspot_seit >= NEUER_VERSUCH_S and not self.teilnehmer():
+                    if lan:
+                        self.hotspot_aus()
+                    elif self.hat_wlan():
+                        self.hotspot_aus()
+                        if self.nm("-w", "45", "con", "up", WLAN, zeit=60)[0]:
+                            self.hotspot_an()
+                    else:
+                        self.hotspot_seit = jetzt
+                return
+            if not g["wifi"]:
+                return
+            if self.erster and self.suchlauf < 4:          # solange der Hotspot aus ist, klappt die Suche sicher
+                self.suchlauf += 1
+                if not self.suchen():                      # kurz nach dem Hochfahren ist die Liste oft noch leer
+                    return
+            erster, self.erster = self.erster, False
+            offen = not (self.ablage.hat_passwort and eingerichtet())
+            if erster and (self.rettung or offen and not self.hat_wlan()) or jetzt - self.netz_zuletzt >= OHNE_NETZ_S:
+                if not self.hotspot_an():
+                    self.netz_zuletzt, self.erster = jetzt, erster          # spaeter nochmal
+        return
+
+    def ueberwachen(self):
+        beginn, kurz = time.monotonic(), True
+        self.vorbereiten()
+        while True:
+            try:
+                self.schritt()
+            except Exception:
+                logging.exception("Network")
+            if kurz and time.monotonic() - beginn >= LANG_GENUG_S:
+                kurz = False
+                starts_loeschen()
+            time.sleep(TAKT_S)
+
+    def stand(self):
+        g = self.geraete()
+        lan = next((n for n, an, _ in g["ethernet"] if an), "")
+        wlan = next((n for n, an, name in g["wifi"] if an and name != HOTSPOT), "")
+        name = self.nm("-g", "802-11-wireless.ssid", "con", "show", WLAN)[1].strip() if wlan else ""
+        return {"lan": self.adresse(lan) if lan else "", "wlan": self.adresse(wlan) if wlan else "", "wlan_name": name, "wlan_da": bool(g["wifi"]),
+                "hotspot": self.ssid() if self.hotspot else "", "taetig": self.taetig, "fehler": self.fehler, "netze": self.liste, "land": self.ablage.land}
+
+
+def starts_loeschen():
+    try:
+        os.remove(STARTS)
+        os.sync()
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- Weboberflaeche
+class Fehler(Exception):
+    pass
+
+
+class Box:
+    def __init__(self, ablage=None, netz=None):
+        self.ablage = ablage or Ablage()
+        self.netz = netz or Netz(self.ablage)
+        self.sitzungen, self.falsch, self.gesperrt_bis = {}, 0, 0.0
+        self.sperre = threading.Lock()
+
+    # Anmeldung
+    def offen(self, ip):
+        """Darf ohne Anmeldung ein Passwort gesetzt werden? Beim ersten Mal, und nach der Rettung nur am Hotspot"""
+        return not self.ablage.hat_passwort or self.netz.rettung and self.netz.hotspot and ip in HOTSPOT_NETZ
+
+    def neue_sitzung(self):
+        with self.sperre:
+            jetzt = time.monotonic()
+            self.sitzungen = {k: v for k, v in self.sitzungen.items() if v > jetzt}
+            k = secrets.token_urlsafe(32)
+            self.sitzungen[k] = jetzt + SITZUNG_S
+            return k
+
+    def angemeldet(self, keks):
+        with self.sperre:
+            return self.sitzungen.get(keks, 0) > time.monotonic()
+
+    def anmelden(self, passwort):
+        with self.sperre:
+            if time.monotonic() < self.gesperrt_bis:
+                raise Fehler("warten")
+            if not self.ablage.passwort_stimmt(passwort):
+                self.falsch += 1
+                if self.falsch >= 5:
+                    self.falsch, self.gesperrt_bis = 0, time.monotonic() + 30
+                raise Fehler("passwort_falsch")
+            self.falsch = 0
+        return self.neue_sitzung()
+
+    def passwort(self, neu):
+        if not 8 <= len(neu) <= 63 or not all(32 <= ord(c) < 127 for c in neu):      # gilt auch fuer den Hotspot (WPA2)
+            raise Fehler("passwort_form")
+        if neu == STARTPASSWORT:
+            raise Fehler("passwort_start")
+        self.ablage.setzen(passwort=neu)
+        self.netz.rettung_ende()
+        with self.sperre:
+            self.sitzungen.clear()
+        return self.neue_sitzung()
+
+    # Aufgaben
+    def stand(self):
+        c = konfig.laden()
+        try:
+            with open(STAND, encoding="utf-8") as f:
+                pult = json.load(f)
+        except (OSError, ValueError):
+            pult = {}
+        return {"version": PULT_VERSION, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult,
+                "netz": self.netz.stand(), "laender": LAENDER, "adresse": ADRESSE, "update": aktiv("digihub-update")}
+
+    def tracker(self, d):
+        alt = konfig.laden()
+        if "datei" in d:
+            try:
+                neu = konfig.import_text(str(d["datei"]))
+            except ValueError:
+                raise Fehler("datei") from None
+        else:
+            neu = {"ip": d.get("ip"), "port": d.get("port"), "schluessel": str(d.get("schluessel") or "").strip() or alt["schluessel"]}
+        midi = str(d.get("midi", alt["midi"]) or "")[:200]
+        try:
+            ip, port = konfig.pruefen(neu["ip"], neu["port"])
+        except ValueError as exc:
+            raise Fehler(str(exc)) from None
+        if not neu["schluessel"]:
+            raise Fehler("schluessel")
+        einrichten.speichern({"ip": ip, "port": port, "midi": midi, "schluessel": neu["schluessel"]})
+        einrichten._systemctl("restart", einrichten.DIENST)
+
+    def wlan(self, d):
+        ssid, pw, land = str(d.get("ssid") or ""), str(d.get("passwort") or ""), d.get("land")
+        if not 1 <= len(ssid.encode("utf-8")) <= 32 or ssid.startswith("-"):
+            raise Fehler("ssid")
+        art = next((n["art"] for n in self.netz.liste if n["ssid"] == ssid), "")
+        if art in ("firma", "alt"):
+            raise Fehler("wlan_art")
+        if (pw or art in ("psk", "sae")) and not (8 <= len(pw) <= 63 or re.fullmatch("[0-9a-fA-F]{64}", pw)):
+            raise Fehler("wlan_passwort")
+        if self.netz.taetig:
+            raise Fehler("taetig")
+        self.netz.taetig = ssid
+        threading.Thread(target=self.netz.verbinden, args=(ssid, pw, land if land in LAENDER else self.netz.ablage.land), daemon=True).start()
+
+    def neustart(self):
+        starts_loeschen()                                  # soll nicht als kurzer Start zaehlen
+        threading.Timer(1.0, lambda: ausfuehren("systemctl", "reboot")).start()
+
+    def fertig(self):
+        """Hotspot ausschalten: nur wenn es ein anderes Netz gibt, sonst sperrt man sich aus"""
+        s = self.netz.stand()
+        if not s["lan"]:
+            raise Fehler("kein_lan")
+        threading.Timer(1.5, self.netz.hotspot_aus).start()
+
+    def update_suchen(self):
+        try:
+            anfrage = urllib.request.Request(update.API, headers={"User-Agent": "DigiHub-Tracker-Remote-Midi-Tool"})
+            with urllib.request.urlopen(anfrage, timeout=15) as r:
+                neu = str(json.loads(r.read(2_000_000)).get("tag_name"))
+        except (OSError, ValueError, AttributeError):
+            raise Fehler("github") from None
+        n = update.nummer(neu)
+        return neu.lstrip("v") if n and n > update.nummer(PULT_VERSION) else ""
+
+    def update(self):
+        """Als eigener Dienst: Das Script startet auch diese Weboberflaeche neu"""
+        code, text = ausfuehren("systemd-run", "--unit=digihub-update", "--collect", f"--property=StandardOutput=file:{UPDATE_LOG}",
+                                "--property=StandardError=inherit", "sh", "/opt/digihub-pult/install.sh", "--update")
+        if code:
+            logging.warning("Update: %s", text)
+            raise Fehler("update")
+
+
+def aktiv(dienst):
+    return ausfuehren("systemctl", "is-active", "-q", dienst)[0] == 0
+
+
+class Anfrage(http.server.BaseHTTPRequestHandler):
+    server_version, sys_version, timeout = "DigiHub", "", 15
+
+    def log_message(self, *_):
+        pass
+
+    def antwort(self, status, roh=b"", art="application/json", **kopf):
+        self.send_response(status)
+        for k, v in {"Content-Type": art + "; charset=utf-8", "Content-Length": str(len(roh)), "Cache-Control": "no-store", "X-Frame-Options": "DENY",
+                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", **kopf}.items():
+            self.send_header(k.replace("_", "-"), v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(roh)
+
+    def json(self, d, **kopf):
+        self.antwort(200, json.dumps(d).encode(), **kopf)
+
+    def client(self):
+        """Adresse, oder None fuer alles ausserhalb des eigenen Netzes"""
+        ip = ipaddress.ip_address(self.client_address[0])
+        return ip if ip.is_private or ip.is_link_local else None
+
+    def host_ok(self):
+        """Nur eigene Namen: sonst koennte eine fremde Seite ueber ihren Namen (DNS-Rebinding) hier zugreifen"""
+        h = re.sub(r":\d+$", "", self.headers.get("Host") or "").lower()
+        try:
+            return bool(ipaddress.ip_address(h))
+        except ValueError:
+            return h == "localhost" or re.fullmatch(r"digihub-midi(-\d+)?(\.[a-z0-9.-]+)?", h) is not None
+
+    def do_GET(self):
+        ip = self.client()
+        if ip is None:
+            return self.antwort(403)
+        if not self.host_ok() or self.path.split("?")[0] != "/":
+            # am Hotspot fuehrt jede Adresse hierher, so oeffnet das Handy die Seite von selbst
+            return self.antwort(302, Location=f"http://{HOTSPOT_IP}/") if ip in HOTSPOT_NETZ else self.antwort(404)
+        with open(ressource("box.html"), "rb") as f:
+            self.antwort(200, f.read(), "text/html", Content_Security_Policy="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+
+    do_HEAD = do_GET
+
+    def do_POST(self):
+        box, ip = self.server.box, self.client()
+        # der eigene Kopf verhindert, dass eine fremde Seite im selben Browser etwas ausloest
+        if ip is None or not self.host_ok() or self.headers.get("X-DigiHub") != "1":
+            return self.antwort(403)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= n <= MAX_BODY:
+                return self.antwort(413)
+            d = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(d, dict):
+                raise ValueError
+        except ValueError:
+            return self.antwort(400)
+        m = re.search(r"(?:^|;\s*)sitzung=([\w-]+)", self.headers.get("Cookie") or "")
+        drin = bool(m) and box.angemeldet(m[1])
+        try:
+            self.aufgabe(box, ip, d, drin)
+        except Fehler as exc:
+            self.json({"fehler": str(exc)})
+        except OSError as exc:
+            logging.error("Box: %s", exc)
+            self.json({"fehler": "speichern"})
+
+    def aufgabe(self, box, ip, d, drin):
+        was = self.path
+        if was == "/api/start":
+            return self.json({"angemeldet": drin, "offen": box.offen(ip), "neu": not box.ablage.hat_passwort})
+        if was in ("/api/anmelden", "/api/passwort"):
+            if was == "/api/anmelden":
+                k = box.anmelden(str(d.get("passwort") or ""))
+            elif drin or box.offen(ip):
+                k = box.passwort(str(d.get("passwort") or ""))
+            else:
+                return self.antwort(401)
+            return self.json({"ok": True}, Set_Cookie=f"sitzung={k}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SITZUNG_S}")
+        if not drin:
+            return self.antwort(401)
+        if was == "/api/stand":
+            return self.json(box.stand())
+        if was == "/api/update_suchen":
+            return self.json({"version": box.update_suchen()})
+        if was == "/api/suchen":
+            return self.json({"netze": box.netz.suchen()})
+        if was in ("/api/tracker", "/api/wlan"):
+            getattr(box, was[5:])(d)
+        elif was in ("/api/neustart", "/api/fertig", "/api/update"):
+            getattr(box, was[5:])()
+        elif was == "/api/wlan_vergessen":
+            box.netz.wlan_vergessen()
+        else:
+            return self.antwort(404)
+        self.json({"ok": True})
+
+
+def ressource(name):
+    return os.path.join(getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__)), name)
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, box, adresse=("0.0.0.0", 80)):
+        self.box = box
+        super().__init__(adresse, Anfrage)
+
+
+def stand_schreiben(pult, ordner, alt=None):
+    """Im Dienst digihub-pult: Stand fuer die Weboberflaeche ablegen, nur wenn er sich geaendert hat (liegt im Arbeitsspeicher)"""
+    try:
+        with pult.sperre:
+            geraete = pult.midi.geraete()
+    except Exception:                                      # rtmidi hat eigene Fehlerklassen
+        geraete = []
+    neu = {**pult.stand(), "geraete": geraete}
+    if neu != alt:
+        ziel = os.path.join(ordner, "stand.json")
+        with open(ziel + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(neu, f)
+        os.replace(ziel + ".tmp", ziel)
+    return neu
+
+
+def starten():
+    os.makedirs(ORDNER, mode=0o700, exist_ok=True)
+    box = Box()
+    threading.Thread(target=box.netz.ueberwachen, daemon=True).start()
+    logging.info("Web interface on port 80, version %s", PULT_VERSION)
+    Server(box).serve_forever()

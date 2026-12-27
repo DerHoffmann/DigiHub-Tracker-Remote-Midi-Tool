@@ -48,10 +48,16 @@ def _lesen(name):
 
 def _schreiben(name, daten):
     os.makedirs(ordner(), exist_ok=True)
-    ziel = os.path.join(ordner(), name)
+    datei_schreiben(os.path.join(ordner(), name), daten)
+
+
+def datei_schreiben(ziel, daten):
+    """Ganz oder gar nicht, auch wenn mittendrin der Strom weg ist"""
     fd = os.open(ziel + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(daten, f, indent=2, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(ziel + ".tmp", ziel)
 
 
@@ -101,10 +107,18 @@ def import_datei(pfad):
     """pult.json aus dem Tracker lesen -> {"ip", "port", "schluessel"} oder ValueError"""
     try:
         with open(pfad, encoding="utf-8-sig") as f:
-            d = json.load(f)
+            return import_text(f.read())
+    except (OSError, ValueError):
+        raise ValueError("datei") from None
+
+
+def import_text(text):
+    """Inhalt der pult.json, sonst wie import_datei"""
+    try:
+        d = json.loads(text.lstrip("\ufeff"))
         ip, port = pruefen(d.get("ip"), d.get("port"))
         key = str(d.get("schluessel") or "").strip()
-    except (OSError, ValueError, AttributeError):
+    except (ValueError, AttributeError):
         raise ValueError("datei") from None
     if not key:
         raise ValueError("datei")

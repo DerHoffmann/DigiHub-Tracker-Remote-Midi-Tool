@@ -46,6 +46,7 @@ def main():
     p.add_argument("--devices", "--geraete", dest="geraete", action="store_true", help="list MIDI devices")
     p.add_argument("--after-update", dest="nach_update", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--setup", action="store_true", help="Linux: set up step by step in the terminal")
+    p.add_argument("--box", action="store_true", help=argparse.SUPPRESS)          # Weboberflaeche im Raspberry-Pi-Image
     p.add_argument("--menu", action="store_true", help="Linux: change settings, status, autostart")
     a = p.parse_args()
     if a.setup or a.menu:
@@ -53,6 +54,13 @@ def main():
             sys.exit("Only for Linux. Please use the window.")
         from pult import einrichten
         sys.exit(einrichten.starten(lambda: midi_oeffnen().geraete(), menue=a.menu))
+    if a.box:
+        if FENSTER:
+            sys.exit("Only for the Raspberry Pi image.")
+        from pult import box
+        protokoll(False)
+        box.starten()
+        return
     if a.datei or a.ip:
         import getpass
         try:
@@ -74,8 +82,15 @@ def main():
         for s in (signal.SIGINT, signal.SIGTERM):
             signal.signal(s, lambda *_: halt.set())
         pult.start()
+        ablage, stand = os.environ.get("RUNTIME_DIRECTORY"), None
         while not halt.wait(1.0):
-            pass
+            if ablage:                                      # fuer die Weboberflaeche im Raspberry-Pi-Image
+                from pult import box
+                try:
+                    stand = box.stand_schreiben(pult, ablage, stand)
+                except OSError as exc:
+                    logging.warning("Status: %s", exc)
+                    ablage = None
         pult.stop()
         return
     from pult import fenster

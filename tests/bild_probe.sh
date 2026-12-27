@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Boots the finished image in a container (systemd-nspawn) with simulated Wi-Fi (mac80211_hwsim), only for the build on GitHub.
+#   sudo bash tests/bild_probe.sh <image.img>
+# Real: systemd, NetworkManager, dnsmasq, hotspot, web interface, MIDI service. Not real: kernel, Wi-Fi chip and boot of a Raspberry Pi.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+W=$(mktemp -d) SCHLECHT=0
+R=$W/root K="$W/keks"
+mkdir "$R"
+pruefe() { local was=$1; shift; if "$@"; then echo "ok     $was"; else echo "FEHLER $was"; SCHLECHT=1; fi; }
+bis() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; return 1; }
+im() { systemd-run -q -M probe --pipe --wait "$@" 2>&1; }
+api() { ip netns exec handy curl -s -m 10 -b "$K" -c "$K" -H 'X-DigiHub: 1' -d "${2:-{\}}" "http://$ADR/api/$1"; }
+hat() { api "$1" "${3:-}" | grep -q "$2"; }
+
+cp --sparse=always "$1" "$W/probe.img"
+LOOP=$(losetup -fP --show "$W/probe.img"); udevadm settle
+mount "${LOOP}p2" "$R"
+modprobe mac80211_hwsim radios=2 || { echo "FEHLER kein nachgestelltes WLAN"; exit 1; }
+sleep 1
+P=($(ls /sys/class/ieee80211 | sort)); echo "Funk: ${P[*]}"
+handyfunk() { ls "/sys/class/ieee80211/${P[1]}/device/net"; }
+H=$(handyfunk)
+python3 - <<'PY' &
+import sys, threading
+sys.path.insert(0, "tests")
+from unittest import mock
+sys.modules.setdefault("rtmidi", mock.Mock())
+import http.server, test_pult
+class T(test_pult.Tracker):
+    def __init__(self):
+        super().__init__()
+        self.server_close()
+        http.server.ThreadingHTTPServer.__init__(self, ("0.0.0.0", 8100), test_pult.Antwort)
+T().serve_forever()
+PY
+TRACKER=$!
+
+starten() {
+    SYSTEMD_NSPAWN_API_VFS_WRITABLE=1 systemd-nspawn -q -bD "$R" -M probe --network-veth --capability=all --console=pipe > "$W/konsole.log" 2>&1 &
+    bis 30 test -n "$(machinectl show probe -p Leader --value 2>/dev/null)" || true
+    bis 30 sh -c 'machinectl show probe -p Leader --value 2>/dev/null | grep -q .'
+    LEADER=$(machinectl show probe -p Leader --value)
+    iw phy "${P[0]}" set netns "$LEADER"
+    ip addr replace 10.77.0.1/24 dev ve-probe; ip link set ve-probe up
+}
+stoppen() { machinectl poweroff probe; bis 40 sh -c '! machinectl show probe >/dev/null 2>&1' || machinectl terminate probe; sleep 3; }
+handy_an() {                                           # $1 = Passwort
+    ip netns add handy 2>/dev/null; iw phy "${P[1]}" set netns name handy 2>/dev/null
+    ip netns exec handy sh -c "ip link set lo up; ip link set $H up; pkill -F $W/wpa.pid" 2>/dev/null
+    SSID=$(ip netns exec handy iw dev "$H" scan 2>/dev/null | sed -n 's/^\tSSID: \(DigiHub-Midi-.*\)/\1/p' | head -1)
+    [ -n "$SSID" ] || return 1
+    wpa_passphrase "$SSID" "$1" > "$W/wpa.conf"
+    ip netns exec handy wpa_supplicant -B -i "$H" -c "$W/wpa.conf" -P "$W/wpa.pid" >/dev/null
+    bis 12 sh -c "ip netns exec handy iw dev $H link | grep -q ^Connected" || return 1
+    ip netns exec handy timeout 20 dhclient -1 -v "$H" 2>&1 | grep bound
+}
+log() { echo "--- Protokoll"; im journalctl --no-pager -b -u digihub-box -u digihub-pult -u NetworkManager -u digihub-starts -u digihub-fw | tail -${1:-60}; im nmcli dev; }
+
+ADR=10.42.0.1
+starten
+pruefe "System faehrt hoch" bis 60 sh -c 'systemd-run -q -M probe --pipe --wait systemctl is-active digihub-box 2>/dev/null | grep -qx active'
+pruefe "Starts gezaehlt" sh -c "grep -qx 1 $R/var/lib/digihub-box/starts"
+pruefe "Handy am Hotspot mit dem Startpasswort" bis 12 handy_an digihub-setup || log 120
+echo "Hotspot: ${SSID:-}"
+pruefe "Seite" sh -c "ip netns exec handy curl -s -m 10 http://$ADR/ | grep -q 'DigiHub Midi'"
+pruefe "Seite oeffnet sich von selbst" sh -c "ip netns exec handy curl -s -m 10 -o /dev/null -w '%{redirect_url}' --resolve x:80:$ADR http://captive.apple.com/hotspot-detect.html | grep -qx http://$ADR/"
+pruefe "ohne Anmeldung gesperrt" sh -c "ip netns exec handy curl -s -o /dev/null -w '%{http_code}' -H 'X-DigiHub: 1' -d '{}' http://$ADR/api/stand | grep -qx 401"
+pruefe "Passwort festlegen" hat passwort ok '{"passwort": "probe-passwort"}'
+pruefe "vom Hotspot kein Weg ins LAN" sh -c "! ip netns exec handy curl -s -m 4 http://10.77.0.1:8100/ >/dev/null"
+im nmcli con add type ethernet ifname host0 con-name lan ipv4.method manual ipv4.addresses 10.77.0.2/24 >/dev/null; im nmcli con up lan
+pruefe "auch mit LAN kein Weg vom Hotspot ins LAN" sh -c "! ip netns exec handy curl -s -m 4 http://10.77.0.1:8100/ >/dev/null"
+pruefe "Zugangsdaten importieren" hat tracker ok '{"datei": "{\"ip\": \"10.77.0.1\", \"port\": 8100, \"schluessel\": \"geheim\"}"}'
+pruefe "Pult-Dienst verbindet sich mit dem Tracker" bis 25 hat stand '"zustand": "verbunden"' || { api stand; log; }
+pruefe "Seite im LAN" sh -c "curl -s -m 10 http://10.77.0.2/ | grep -q 'DigiHub Midi'"
+pruefe "WLAN-Liste antwortet" hat suchen netze
+pruefe "Hotspot ausschalten" hat fertig ok
+sleep 6
+pruefe "Hotspot ist aus" sh -c '! systemd-run -q -M probe --pipe --wait nmcli -t -f NAME con show --active | grep -q hotspot'
+
+# WLAN: das zweite Funkgeraet wird zum Router
+ip netns exec handy sh -c "pkill -F $W/wpa.pid; pkill dhclient; ip addr flush dev $H"
+printf 'interface=%s\nssid=Saal: Nord\nhw_mode=g\nchannel=1\nwpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=richtig-123\n' "$H" > "$W/ap.conf"
+ip netns exec handy hostapd -B -P "$W/ap.pid" "$W/ap.conf" >/dev/null
+ip netns exec handy ip addr add 10.88.0.1/24 dev "$H"
+ip netns exec handy dnsmasq --conf-file=/dev/null --port=0 --interface="$H" --dhcp-range=10.88.0.10,10.88.0.20 --pid-file="$W/dns.pid"
+apil() { curl -s -m 60 -b "$W/lan" -c "$W/lan" -H 'X-DigiHub: 1' -d "${2:-{\}}" "http://10.77.0.2/api/$1"; }
+hatl() { apil "$1" "${3:-}" | grep -q "$2"; }
+pruefe "im LAN anmelden" hatl anmelden ok '{"passwort": "probe-passwort"}'
+pruefe "WLAN wird gefunden" bis 5 hatl suchen 'Saal: Nord'
+pruefe "falsches WLAN-Passwort angenommen" hatl wlan ok '{"ssid": "Saal: Nord", "passwort": "falsch-123", "land": "DE"}'
+pruefe "falsches WLAN-Passwort gemeldet" bis 80 hatl stand '"fehler": "Saal: Nord"' || log
+pruefe "WLAN verbinden" hatl wlan ok '{"ssid": "Saal: Nord", "passwort": "richtig-123", "land": "DE"}'
+pruefe "im WLAN mit Adresse" bis 60 hatl stand '"wlan": "10.88.0' || { apil stand; log; }
+sleep 45                                               # jetzt laeuft es laenger als eine Minute
+pruefe "langer Start zaehlt nicht" sh -c "! test -e $R/var/lib/digihub-box/starts"
+
+# dreimal kurz neu starten
+ip netns exec handy sh -c "kill \$(cat $W/ap.pid $W/dns.pid); ip addr flush dev $H"
+for n in 1 2 3; do
+    machinectl terminate probe; sleep 4                # wie Strom weg
+    P[0]=$(ls /sys/class/ieee80211 | head -1)
+    starten
+    [ $n = 3 ] || sleep 12
+done
+pruefe "dreimal gezaehlt" bis 20 sh -c "grep -qx 3 $R/var/lib/digihub-box/starts"
+pruefe "Rettung: Hotspot wieder mit dem Startpasswort" bis 15 handy_an digihub-setup || log
+rm -f "$K"
+pruefe "Rettung: neues Passwort" hat passwort ok '{"passwort": "zweites-passwort"}'
+pruefe "Rettung: Einstellungen sind noch da" hat stand '"ip": "10.77.0.1"'
+log 40
+machinectl terminate probe; kill $TRACKER; sleep 3
+umount -R "$R"; losetup -d "$LOOP"
+exit $SCHLECHT

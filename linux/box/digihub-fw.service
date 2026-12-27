@@ -1,0 +1,14 @@
+[Unit]
+Description=DigiHub: no way from the hotspot into the LAN
+DefaultDependencies=no
+Before=network-pre.target
+Wants=network-pre.target
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/local/lib/digihub-box/fw.nft
+
+[Install]
+WantedBy=multi-user.target

@@ -11,6 +11,7 @@ Environment=DIGIHUB_PULT_ORDNER=/var/lib/digihub-pult
 Environment=PYTHONUNBUFFERED=1
 StateDirectory=digihub-pult
 StateDirectoryMode=0700
+RuntimeDirectory=digihub-pult
 # loads the MIDI interface if it is still missing at boot
 ExecStartPre=-+/sbin/modprobe snd-seq
 ExecStart=/opt/digihub-pult/digihub-pult --dienst

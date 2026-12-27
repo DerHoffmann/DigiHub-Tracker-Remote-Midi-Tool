@@ -1,0 +1,17 @@
+[Unit]
+Description=DigiHub: hotspot and web interface of the Raspberry Pi image
+After=NetworkManager.service digihub-starts.service digihub-fw.service
+Wants=NetworkManager.service digihub-fw.service
+
+[Service]
+Environment=DIGIHUB_PULT_ORDNER=/var/lib/digihub-pult
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/digihub-pult/digihub-pult --box
+Restart=always
+RestartSec=3
+UMask=0077
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

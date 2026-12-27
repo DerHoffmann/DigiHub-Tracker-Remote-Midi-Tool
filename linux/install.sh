@@ -98,6 +98,7 @@ install -m 644 "$PAKET/digihub-pult.service" "$DIENST"
 mkdir -p "$(dirname "$BEFEHL")"
 printf '#!/bin/sh\n[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"\nexec sh %s/install.sh "${1:---menu}"\n' "$ZIEL" > "$BEFEHL"
 chmod 755 "$BEFEHL"
+if [ -d /usr/local/lib/digihub-box ] && [ -d "$PAKET/box" ]; then sh "$PAKET/box/einbau.sh"; fi          # only in the Raspberry Pi image
 systemctl daemon-reload
 "$ZIEL/digihub-pult" --version
 
@@ -118,6 +119,7 @@ chown -R digihub-pult:audio "$DATEN"
 echo "[4/4] Starting service, also after every boot ..."
 systemctl enable digihub-pult 2>/dev/null
 systemctl restart digihub-pult
+if [ -d /usr/local/lib/digihub-box ]; then systemctl restart digihub-box; fi
 sleep 2
 if systemctl is-active -q digihub-pult; then echo "Done, the service is running."; else echo "The service is not running. More about it: journalctl -u digihub-pult -n 30"; fi
 echo "Change settings, status, update: sudo digihub-midi"

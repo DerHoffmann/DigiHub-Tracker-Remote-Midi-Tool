@@ -30,7 +30,10 @@ jobs:
           python -m venv venv
           call build.bat /q
       - name: Tests
-        run: venv\Scripts\python.exe tests\test_pult.py
+        run: |
+          venv\Scripts\python.exe tests\test_pult.py
+          if ($LASTEXITCODE) { exit 1 }
+          venv\Scripts\python.exe tests\test_box.py
       - name: Try the exe
         shell: pwsh
         run: |
@@ -119,9 +122,35 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
 
+  image:                        # Raspberry Pi image with hotspot and web interface
+    needs: linux
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: raspberry-pi
+          path: packages
+      - name: Build the image
+        run: mkdir image && sudo bash linux/bild_bauen.sh packages/*_linux_aarch64.tar.gz image
+      - name: Boot it in a container with simulated Wi-Fi
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q systemd-container "linux-modules-extra-$(uname -r)" iw wpasupplicant hostapd dnsmasq-base isc-dhcp-client
+          sudo bash tests/bild_probe.sh image/*.img
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: image
+          path: image/*.img.xz
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, mac]
+    needs: [windows, linux, mac, image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -138,6 +167,6 @@ jobs:
       - name: Check version
         run: test "$TAG" = "v$(python3 -c 'import pult; print(pult.PULT_VERSION)')"
       - name: Checksums for the Linux installer
-        run: cd packages && sha256sum *.tar.gz > SHA256SUMS && cat SHA256SUMS
+        run: cd packages && sha256sum *.tar.gz *.img.xz > SHA256SUMS && cat SHA256SUMS
       - name: Create draft
         run: gh release create "$TAG" packages/* --draft --verify-tag --title "DigiHub-Tracker-Remote-Midi-Tool $TAG" --generate-notes

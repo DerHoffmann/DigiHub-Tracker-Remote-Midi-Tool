@@ -2,3 +2,5 @@
 *.service text eol=lf
 *.bat text eol=crlf
 *.ico binary
+*.nft text eol=lf
+*.conf text eol=lf
