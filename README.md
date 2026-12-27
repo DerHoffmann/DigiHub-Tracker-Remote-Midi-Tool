@@ -1,6 +1,14 @@
 # DigiHub-Tracker-Remote-Midi-Tool
 
 [![Build](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool?label=release)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest)
+[![Release date](https://img.shields.io/github/release-date/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool?label=released)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/total?label=downloads)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases)
+[![Last commit](https://img.shields.io/github/last-commit/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/main?label=last%20commit)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/commits/main)
+[![Open issues](https://img.shields.io/github/issues/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool?label=issues)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/issues)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Raspberry%20Pi%20%7C%20Linux-blue)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![MIDI desks](https://img.shields.io/badge/MIDI%20desks-15-8A2BE2)](midi_pulte/README.md)
 
 Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. What the buttons do is set centrally in the tracker. The Akai APC mini mk2 is the best fit, 14 more devices are listed in [midi_pulte/README.md](midi_pulte/README.md).
 
