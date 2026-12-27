@@ -354,13 +354,15 @@ class Programm(unittest.TestCase):
         self.schieben(3, 127)
         self.assertTrue(bis(lambda: self.t.fader))
         self.assertEqual(self.t.fader[0][1], {"rev": "a", "values": {"0": 59, "3": 127}, "reset": True})
+        beginn = time.monotonic()
         for w in range(40):                                       # langsam ziehen: hoechstens alle 100 ms, der Endwert kommt an
             self.schieben(0, w)
             time.sleep(0.01)
+        dauer = time.monotonic() - beginn                         # auf langsamen Rechnern mehr als 0,4 s
         self.assertTrue(bis(lambda: self.t.fader[-1][1] == {"rev": "a", "values": {"0": 39}}))
         zeiten = [z for z, _ in self.t.fader]
         self.assertGreaterEqual(min(b - a for a, b in zip(zeiten, zeiten[1:])), 0.06)
-        self.assertLess(len(zeiten), 9)
+        self.assertLess(len(zeiten), 5 + dauer / kern.LIVE_S)
         self.assertEqual(self.t.befehle, [])
 
     def test_fader_aus_dem_dunkeln(self):
