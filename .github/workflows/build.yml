@@ -137,7 +137,7 @@ jobs:
       - name: Boot it in a container with simulated Wi-Fi
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q systemd-container "linux-modules-extra-$(uname -r)" iw wpasupplicant hostapd dnsmasq-base isc-dhcp-client
+          sudo apt-get install -y -q systemd-container iw wpasupplicant hostapd dnsmasq-base isc-dhcp-client
           sudo bash tests/bild_probe.sh image/*.img
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

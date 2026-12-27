@@ -11,10 +11,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+          path: image
+          run-id: 52163352032
+          github-token: ${{ github.token }}
       - run: |
-          uname -r; ls /dev/kvm || true
-          sudo modprobe mac80211_hwsim && echo HWSIM DA || true
-          find /lib/modules/$(uname -r) | grep -E "80211" || true
-          sudo apt-get update -q >/dev/null
-          apt-cache search --names-only '^linux-(modules|image|headers|source|buildinfo).*(7\.0\.0|azure)' | grep -v -E 'fde|unsigned' | tail -40
-          grep -E "CFG80211|MAC80211|WLAN=|WIRELESS=" /boot/config-$(uname -r)
+          (sudo apt-get update -q; sudo apt-get install -y -q systemd-container iw wpasupplicant hostapd dnsmasq-base isc-dhcp-client) >/dev/null 2>&1
+          xz -d -T0 image/*.xz
+          sudo bash tests/bild_probe.sh image/*.img
