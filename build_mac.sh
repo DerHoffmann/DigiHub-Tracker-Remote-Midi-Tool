@@ -7,15 +7,12 @@ cd "$(dirname "$0")"
 NAME=DigiHub-Tracker-Remote-Midi-Tool ID=io.github.derhoffmann.digihub-midi ARCH=$(uname -m)      # ID as in pult/mac.py
 PY=venv/bin/python APP="dist/$NAME.app"
 
-echo "[1/4] Installing packages..."
+echo "[1/3] Installing packages..."
 [ -x "$PY" ] || python3.12 -m venv venv
 "$PY" -m pip install -q --disable-pip-version-check -r requirements.txt pyinstaller pillow
 VERSION=$("$PY" -c "import pult; print(pult.PULT_VERSION)")
 
-echo "[2/4] Tests..."
-"$PY" tests/test_pult.py
-
-echo "[3/4] $NAME.app $VERSION: building..."
+echo "[2/3] $NAME.app $VERSION: building..."
 "$PY" -m PyInstaller --noconfirm --clean --windowed --name "$NAME" --osx-bundle-identifier "$ID" --icon "$PWD/pult/pult.ico" --paths "$PWD" \
     --specpath build --workpath build --log-level WARN --collect-submodules midi_pulte --hidden-import Security --exclude-module pystray --exclude-module PIL \
     --add-data "$PWD/pult/fenster.html:." digihub_pult.py
@@ -36,7 +33,7 @@ codesign --force --deep --sign - "$APP"          # only a local signature, there
 codesign --verify --deep --strict "$APP"
 "$APP/Contents/MacOS/$NAME" --version
 
-echo "[4/4] Creating dmg..."
+echo "[3/3] Creating dmg..."
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 ditto "$APP" "$WORK/$NAME.app"

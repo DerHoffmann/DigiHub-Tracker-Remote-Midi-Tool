@@ -118,12 +118,13 @@ class Programm(unittest.TestCase):
         self.addCleanup(self.p.stop)
         self.assertTrue(bis(lambda: self.m.led.get(0) == ("green", "schwach") and self.m.led.get(1) == ("red", "hell")))
 
+    @mock.patch.object(kern, "HALTEN_S", 2.5)                     # sicher laenger, als die neue Belegung braucht
     def test_neue_belegung_unter_3_s_und_schaltet_nichts(self):
         self.m.neu.append((1, True))                              # Stopp wird gerade gehalten
         self.t.keys, self.t.lampen, self.t.rev = {"1": {"fn": "start", "color": "cyan"}}, ".d" + "." * 62, "b"
         self.assertTrue(bis(lambda: self.m.led[1] == ("cyan", "schwach") and self.m.led[0][1] == "aus", 3))
         self.assertTrue(bis(lambda: self.t.gemeldet.get("rev") == "b"))
-        time.sleep(1.3)
+        time.sleep(2.7)
         self.assertEqual(self.t.befehle, [])
         self.assertEqual(konfig.belegung_laden(), ("b", self.t.keys))
 
