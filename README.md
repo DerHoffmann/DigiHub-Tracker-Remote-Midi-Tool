@@ -45,6 +45,22 @@ For Macs with Apple silicon (M1 and newer). Open `DigiHub-Tracker-Remote-Midi-To
 
 Settings and log are in `~/Library/Application Support/DigiHub-Tracker-Remote-Midi-Tool`.
 
+## Raspberry Pi image
+
+A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a phone and without a terminal. Not yet tested on a real Raspberry Pi.
+
+1. Write `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` to an SD card with the [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**, no need to unpack it). Copying the file onto the card is not enough.
+2. Start the Raspberry Pi. After a minute or two it opens the hotspot `DigiHub-Midi-....`, password `digihub-setup`.
+3. Join it with your phone. The setup page opens by itself, otherwise open `http://10.42.0.1`.
+4. Choose a password, import `pult.json` from the tracker, then choose your Wi-Fi. The hotspot turns off.
+
+Afterwards the page is at `http://digihub-midi.local` in the same network. With a **LAN cable** the device gets its address by DHCP and the page works there, too.
+
+- **Hotspot again:** if there is no network for a minute, the hotspot comes back with your own password.
+- **Password forgotten or locked out:** unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password `digihub-setup` and lets you choose a new password. Your settings are kept.
+- The hotspot only leads to this page, not into your LAN. The page is not encrypted (HTTP), so use it in your own network only.
+- SSH is off and there is no preset user. Updates of this program are on the page, the operating system does not update itself.
+
 ## Raspberry Pi and Linux
 
 Runs as a service without a window. Everything is done in the terminal, also over SSH. Two commands:
@@ -105,7 +121,8 @@ Desks without dimmable lights leave available buttons off. Stop must be held for
 | `build.bat` | `dist\DigiHub-Tracker-Remote-Midi-Tool.exe` and `dist\DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (Python 3.12, Inno Setup 6) |
 | `bash build_mac.sh` | `dist/DigiHub-Tracker-Remote-Midi-Tool.app` and the `.dmg` (on a Mac, Python 3.12) |
 | `bash build_linux.sh` | two packages in `dist-linux/` |
-| `python tests/test_pult.py` | tests, no MIDI device or tracker needed |
+| `build_raspberry.bat` or `sudo bash build_raspberry.sh` | the Raspberry Pi image in `dist-raspberry/`, on a normal PC (Windows with WSL Debian, or Linux) |
+| `python tests/test_pult.py`, `python tests/test_box.py` | tests, no MIDI device or tracker needed |
 
 The version is set in `pult/__init__.py`.
 

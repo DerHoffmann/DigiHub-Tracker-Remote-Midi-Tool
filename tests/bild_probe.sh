@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boots the finished image in a container (systemd-nspawn) with simulated Wi-Fi (mac80211_hwsim), only for the build on GitHub.
 #   sudo bash tests/bild_probe.sh <image.img>
-# Real: systemd, NetworkManager, dnsmasq, hotspot, web interface, MIDI service. Not real: kernel, Wi-Fi chip and boot of a Raspberry Pi.
+# Real: systemd, NetworkManager, dnsmasq, hotspot, web interface. Not real: MIDI, kernel, Wi-Fi chip and boot of a Raspberry Pi.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d) SCHLECHT=0
@@ -17,7 +17,12 @@ cp --sparse=always "$1" "$W/probe.img"
 LOOP=$(losetup -fP --show "$W/probe.img"); udevadm settle
 mount "${LOOP}p2" "$R"
 sed -i "/PARTUUID/d" "$R/etc/fstab"                        # the card is not there in the container
-modprobe -a snd-seq snd-virmidi || echo "kein MIDI in dieser Umgebung"; ls /dev/snd
+# GitHub's kernel has no MIDI: only the MIDI service runs from the source, with an empty rtmidi
+mkdir -p "$R/srv/quelle" "$R/etc/systemd/system/digihub-pult.service.d"
+cp -r digihub_pult.py pult midi_pulte "$R/srv/quelle/"
+printf 'class MidiIn:\n    def get_ports(self):\n        return []\nMidiOut = MidiIn\n' > "$R/srv/quelle/rtmidi.py"
+printf '[Service]\nExecStart=\nExecStart=/usr/bin/python3 -B /srv/quelle/digihub_pult.py --service\n' > "$R/etc/systemd/system/digihub-pult.service.d/probe.conf"
+chmod -R a+rX "$R/srv/quelle"
 modprobe mac80211_hwsim radios=2 || { echo "FEHLER kein nachgestelltes WLAN"; exit 1; }
 sleep 1
 P=($(ls /sys/class/ieee80211 | sort)); echo "Funk: ${P[*]}"
@@ -39,7 +44,7 @@ PY
 TRACKER=$!
 
 starten() {
-    SYSTEMD_NSPAWN_API_VFS_WRITABLE=1 systemd-nspawn -q -bD "$R" -M probe --network-veth --capability=all --bind=/dev/snd --property="DeviceAllow=char-alsa rwm" --console=pipe > "$W/konsole.log" 2>&1 &
+    SYSTEMD_NSPAWN_API_VFS_WRITABLE=1 systemd-nspawn -q -bD "$R" -M probe --network-veth --capability=all --console=pipe > "$W/konsole.log" 2>&1 &
     bis 30 test -n "$(machinectl show probe -p Leader --value 2>/dev/null)" || true
     bis 30 sh -c 'machinectl show probe -p Leader --value 2>/dev/null | grep -q .'
     LEADER=$(machinectl show probe -p Leader --value)
