@@ -94,22 +94,24 @@ try:
     pruefe("beendet", bis(lambda: not prozesse(), 20))
     pruefe("Lampen aus", bis(lambda: geraet.led.get(56, (0, 1))[1] == 0 and geraet.led.get(57, (0, 1))[1] == 0, 3))
 
-    # wie beim Anmelden: ohne Fenster, der zweite Start holt es hervor
+    # wie beim Anmelden: minimiert, der zweite Start holt es hervor
     t.gemeldet, starter = {}, subprocess.Popen([EXE, "--minimized"])
-    pruefe("Start ohne Fenster verbindet", bis(lambda: t.gemeldet.get("device") == NAME, 60))
+    pruefe("Start minimiert verbindet", bis(lambda: t.gemeldet.get("device") == NAME, 60))
     time.sleep(2)
-    bild("3-ohne-fenster")
-    pruefe("ohne Fenster nicht im Dock", bool(laeuft()) and laeuft()[0].activationPolicy() == 1)
+    bild("3-minimiert")
     subprocess.run([EXE], timeout=60, check=False)
     time.sleep(3)
     bild("4-fenster-hervorgeholt")
-    pruefe("Fenster offen, im Dock", bool(laeuft()) and laeuft()[0].activationPolicy() == 0)
-    if laeuft():
-        laeuft()[0].terminate()
+    pruefe("laeuft minimiert und wieder geoeffnet weiter", starter.poll() is None and t.gemeldet.get("device") == NAME)
+    # Fenster schliessen wie mit dem roten Knopf
+    r = subprocess.run(["osascript", "-e", f'tell application "System Events" to tell (first process whose bundle identifier is "{mac.KENNUNG}") to click (first button of window 1 whose subrole is "AXCloseButton")'],
+                       capture_output=True, text=True, timeout=60)
+    print("Schliessen:", r.stdout, r.stderr)
     try:
-        pruefe("beendet (2)", starter.wait(20) == 0)
+        pruefe("Schliessen beendet das Programm", starter.wait(20) == 0)
+        pruefe("Lampen aus (2)", bis(lambda: geraet.led.get(57, (0, 1))[1] == 0, 3))
     except subprocess.TimeoutExpired:
-        pruefe("beendet (2)", False)
+        pruefe("Schliessen beendet das Programm", False)
         starter.kill()
 finally:
     log = os.path.join(ORDNER, "pult.log")

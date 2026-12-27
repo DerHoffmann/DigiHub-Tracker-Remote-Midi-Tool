@@ -1,6 +1,7 @@
 """Kleines Programmfenster (pywebview) fuer Windows und Mac: Adresse, API-Port, Schluessel, MIDI-Pult, Verbinden, Status, Autostart.
 
-Schliessen legt das Fenster in den Infobereich neben der Uhr (Mac: Menueleiste), das Pult laeuft weiter. Beenden geht nur dort."""
+Windows: Schliessen legt das Fenster in den Infobereich neben der Uhr, das Pult laeuft weiter. Beenden geht nur dort.
+Mac: Minimieren legt es ins Dock, das Pult laeuft weiter. Schliessen beendet das Programm."""
 
 import ctypes
 import locale
@@ -212,12 +213,11 @@ def zeigen(pult, minimiert=False, nach_update=False):
     b = Bruecke(pult)
     with open(ressource("fenster.html"), encoding="utf-8") as f:
         seite = f.read()
-    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=745, min_size=(400, 560), hidden=minimiert, background_color="#0E1218")
+    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=745, min_size=(400, 560), hidden=minimiert,
+                              minimized=minimiert and konfig.MAC, background_color="#0E1218")
     b._fenster = w
 
     def oeffnen(*_):
-        if konfig.MAC:
-            mac.im_dock(True)
         w.show()
         w.restore()
 
@@ -234,7 +234,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
 
     def neue_version(version):
         if konfig.MAC:
-            mac.auf_hauptfaden(symbol.neueVersion_, f"Version {version} ist da …" if de else f"Version {version} is available …")
+            mac.neue_version_zeigen()
             return
         try:
             icon.notify(f"Version {version} ist da. Zum Aktualisieren das Fenster öffnen." if de else f"Version {version} is available. Open the window to update.")
@@ -246,11 +246,20 @@ def zeigen(pult, minimiert=False, nach_update=False):
         logging.info("Updated to %s", PULT_VERSION)
         update.nach_dem_update()
 
+    if konfig.MAC:
+        def aufraeumen():
+            ende["ja"] = True
+            b._updater.ende.set()
+            pult.stop()                                               # Lampen aus; danach beendet macOS das Programm
+
+        mac.verbinden(oeffnen, zweiter_start, aufraeumen)
+        b._updater.start()
+        webview.start()                                               # endet, wenn das Fenster geschlossen wird
+        b._updater.ende.set()
+        return
+
     def in_den_hintergrund():
         w.hide()
-        if konfig.MAC:                                                # dort ist das ueblich, das Symbol in der Menueleiste reicht
-            mac.im_dock(False)
-            return
         if gemeldet.is_set():                                         # nur beim ersten Schliessen, sonst nervt es
             return
         gemeldet.set()
@@ -267,18 +276,6 @@ def zeigen(pult, minimiert=False, nach_update=False):
         threading.Thread(target=in_den_hintergrund, daemon=True).start()          # nicht aus dem Fenster-Ereignis heraus
         return False
     w.events.closing += schliessen
-    if konfig.MAC:
-        def aufraeumen():
-            ende["ja"] = True
-            b._updater.ende.set()
-            pult.stop()                                               # Lampen aus; danach beendet macOS das Programm
-
-        symbol = mac.symbol(de, oeffnen, zweiter_start, aufraeumen)   # laeuft an, sobald das Fenster laeuft
-        if minimiert:
-            mac.im_dock(False)
-        b._updater.start()
-        webview.start()
-        return
     from PIL import Image
     import pystray
     icon = pystray.Icon("DigiHubPult", Image.open(ressource("pult.ico")), "DigiHub-Tracker-Remote-Midi-Tool", pystray.Menu(

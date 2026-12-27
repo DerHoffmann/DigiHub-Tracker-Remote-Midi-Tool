@@ -1,7 +1,7 @@
 """DigiHub-Tracker-Remote-Midi-Tool: verbindet ein MIDI-Pult mit dem DigiHub Tracker.
 
 Windows:       DigiHub-Tracker-Remote-Midi-Tool.exe (Fenster, laeuft neben der Uhr weiter);  --minimized startet ohne Fenster
-Mac:           DigiHub-Tracker-Remote-Midi-Tool.app (Fenster, laeuft in der Menueleiste weiter)
+Mac:           DigiHub-Tracker-Remote-Midi-Tool.app (Fenster, laeuft minimiert im Dock weiter)
 Linux, Raspberry Pi:  digihub-pult --service (ohne Fenster, siehe linux/install.sh)
 Einrichten ohne Fenster:  --setup (Linux, gefuehrt),  --import pult.json   oder   --ip 192.168.1.10 --port 8100 (Schluessel wird abgefragt)"""
 

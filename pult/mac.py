@@ -1,4 +1,4 @@
-"""Alles, was es nur auf dem Mac braucht: Schluesselbund, Autostart, Symbol in der Menueleiste.
+"""Alles, was es nur auf dem Mac braucht: Schluesselbund, Autostart, Dock.
 
 Der Hauptfaden gehoert dem Fenster (pywebview). Was die Oberflaeche anfasst, laeuft deshalb ueber AppHelper.callAfter."""
 
@@ -79,18 +79,16 @@ def fenster_zeigen_lassen():
     NSDistributedNotificationCenter.defaultCenter().postNotificationName_object_userInfo_deliverImmediately_(ZEIGEN, None, None, True)
 
 
-# ---------------------------------------------------------------- Menueleiste
-def symbol(de, oeffnen, zweiter_start, aufraeumen):
-    """Legt das Symbol an, sobald das Fenster laeuft, und gibt es zurueck.
+# ---------------------------------------------------------------- Dock
+def verbinden(oeffnen, zweiter_start, aufraeumen):
+    """Nimmt Klicks auf das Dock-Symbol, den zweiten Start und Cmd+Q an, sobald das Fenster laeuft.
 
-    aufraeumen laeuft vor jedem Beenden, auch bei Cmd+Q und beim Abmelden."""
+    aufraeumen laeuft, bevor macOS das Programm beendet, auch beim Abmelden."""
     import AppKit
     import Foundation
     from PyObjCTools import AppHelper
-    app = AppKit.NSApplication.sharedApplication()
 
-    class Symbol(AppKit.NSObject):
-        # ------------------------------ Fragen des Systems an das Programm
+    class Dock(AppKit.NSObject):
         def applicationShouldTerminate_(self, _app):
             aufraeumen()
             return AppKit.NSTerminateNow
@@ -102,43 +100,22 @@ def symbol(de, oeffnen, zweiter_start, aufraeumen):
         def applicationSupportsSecureRestorableState_(self, _app):
             return True
 
-        # ------------------------------ Menue
-        def oeffnen_(self, _von):
-            oeffnen()
-
         def zweiterStart_(self, _von):
             zweiter_start()
 
         def anlegen(self):
-            app.setDelegate_(self)
-            self.menue = AppKit.NSMenu.alloc().init()
-            for text, aktion, ziel in (("Öffnen" if de else "Open", "oeffnen:", self), ("Beenden" if de else "Quit", "terminate:", app)):
-                self.menue.addItemWithTitle_action_keyEquivalent_(text, aktion, "").setTarget_(ziel)
-            self.eintrag = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(AppKit.NSVariableStatusItemLength)
-            self.eintrag.button().setImage_(AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_("square.grid.3x3.fill", DIENST))
-            self.eintrag.button().setToolTip_(DIENST)
-            self.eintrag.setMenu_(self.menue)
+            AppKit.NSApplication.sharedApplication().setDelegate_(self)
             Foundation.NSDistributedNotificationCenter.defaultCenter().addObserver_selector_name_object_(self, "zweiterStart:", ZEIGEN, None)
-            # sonst bremst macOS (App Nap) das Programm, sobald das Fenster zu ist, und Tasten kaemen verspaetet an
+            # sonst bremst macOS (App Nap) das Programm, sobald das Fenster im Dock liegt, und Tasten kaemen verspaetet an
             self.wach = Foundation.NSProcessInfo.processInfo().beginActivityWithOptions_reason_(
                 Foundation.NSActivityUserInitiatedAllowingIdleSystemSleep | Foundation.NSActivityLatencyCritical, "MIDI")
 
-        def neueVersion_(self, text):
-            self.menue.itemAtIndex_(0).setTitle_(text)
-
-    s = Symbol.alloc().init()
-    AppHelper.callAfter(s.anlegen)
-    return s
+    verbinden.dock = Dock.alloc().init()                    # macOS haelt es nicht selbst fest
+    AppHelper.callAfter(verbinden.dock.anlegen)
 
 
-def im_dock(ja):
-    """Das Programm steht nur im Dock, solange das Fenster offen ist"""
+def neue_version_zeigen():
+    """Rote 1 am Dock-Symbol, der Text steht im Fenster"""
     import AppKit
     from PyObjCTools import AppHelper
-    AppHelper.callAfter(AppKit.NSApplication.sharedApplication().setActivationPolicy_,
-                        AppKit.NSApplicationActivationPolicyRegular if ja else AppKit.NSApplicationActivationPolicyAccessory)
-
-
-def auf_hauptfaden(fn, *args):
-    from PyObjCTools import AppHelper
-    AppHelper.callAfter(fn, *args)
+    AppHelper.callAfter(lambda: AppKit.NSApplication.sharedApplication().dockTile().setBadgeLabel_("1"))
