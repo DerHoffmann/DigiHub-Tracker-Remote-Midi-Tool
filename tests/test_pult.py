@@ -420,9 +420,11 @@ class Programm(unittest.TestCase):
         self.assertTrue(bis(lambda: self.p.gehalten))
         with self.p.sperre:
             self.p._auftrag(0, False)
+            self.t.mehr = {"learn": True}
             self.p._modus({"learn": True})
-        self.t.mehr = {"learn": True}
-        self.assertEqual(self.p.gehalten, {})
+            self.assertEqual(self.p.gehalten, {})
+            bisher = self.t.anfragen
+        self.assertTrue(bis(lambda: self.t.anfragen >= bisher + 2))        # eine noch laufende alte Antwort abwarten
         self.assertTrue(bis(lambda: self.p.learn))
         self.m.neu += [(0, True), (1, True)]
         self.assertTrue(bis(lambda: self.t.pakete))
