@@ -18,6 +18,6 @@ jobs:
           run-id: 52163352032
           github-token: ${{ github.token }}
       - run: |
-          (sudo apt-get update -q; sudo apt-get install -y -q systemd-container iw wpasupplicant hostapd dnsmasq-base isc-dhcp-client) >/dev/null 2>&1
+          (sudo apt-get update -q; sudo apt-get install -y -q systemd-container iw wpasupplicant hostapd dnsmasq-base isc-dhcp-client bind9-dnsutils) >/dev/null 2>&1
           xz -d -T0 image/*.xz
           sudo bash tests/bild_probe.sh image/*.img
