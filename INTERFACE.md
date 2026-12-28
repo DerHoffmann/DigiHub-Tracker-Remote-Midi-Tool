@@ -28,6 +28,7 @@ The request also contains *(1.5.0)*:
 
 The response may also contain *(1.5.0)*:
 
+- `bright` *(1.12.0)*: brightness of the desk in percent, 10 to 100, missing = 100
 - `dim_min`, `off_min`: minutes without activity until the lights are dimmed or switched off, 0 or missing = never
 - `live`: `true` = somebody is watching in the tracker, send MIDI values to `/pult/live`
 - `faders` *(1.7.0)*: list of assigned faders, for example `[0, 3]`. Empty or missing = the tool sends no faders.
@@ -79,7 +80,7 @@ Request: `{"rev": "...", "values": {"0": 90}, "reset": true}`. Response: `{"ok":
 
 The tool measures the inactivity itself. Activity is any button press or fader movement, a change of `lamps`, `running` or `rev`, and a new connection.
 
-- After `dim_min` the lights are very dim. Lights that can't be dimmed stay as they are.
+- After `dim_min` the lights drop to a quarter of the set brightness; active buttons stay brighter than available ones *(1.12.0)*. Lights that can't be dimmed stay as they are.
 - After `off_min` they are off. The first button press then only wakes the desk up and triggers nothing, not even holding stop.
 - `fault`, `warn` and `ending` keep blinking brightly.
 - Without a connection or with a rejected key, a slow ring spreads from the middle. After 5 minutes only the middle lights up now and then.

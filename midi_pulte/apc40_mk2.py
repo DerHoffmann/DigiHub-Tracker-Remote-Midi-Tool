@@ -3,10 +3,11 @@
 Das Feld mit 8x5 Tasten sendet Note 0 bis 39, Note 0 liegt unten links. Lampen: Note On, Kanal 1 = Grundfarbe,
 Kanal 15 = Blinken zwischen Grundfarbe und zweiter Farbe. Dunkler geht nur ueber die dunklen Toene der Palette."""
 
-from midi_pulte._hilfe import palette, suche
+from midi_pulte._hilfe import palette, suche, ton
 
 NAME = "Akai APC40 mkII"
 NOTE = [(4 - r) * 8 + s for r in range(5) for s in range(8)]
+HELLIGKEIT = "steps"
 TASTEN = {(0x90, note): n for n, note in enumerate(NOTE)}
 
 
@@ -26,12 +27,12 @@ def taste(nachricht):
     return suche(TASTEN, nachricht)
 
 
-def lampe(n, farbe, art):
+def lampe(n, farbe, art, prozent=100):
     if n >= len(NOTE):
         return []
     aus = [0x90, NOTE[n], 0]
     if art == "aus":
         return [aus]
     if art == "blinkt":
-        return [aus, [0x9E, NOTE[n], palette(farbe)]]
-    return [[0x90, NOTE[n], palette(farbe, 1 if art == "schwach" else 0)]]
+        return [aus, [0x9E, NOTE[n], palette(farbe, ton(art, prozent))]]
+    return [[0x90, NOTE[n], palette(farbe, ton(art, prozent))]]

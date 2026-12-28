@@ -113,9 +113,14 @@ class Midi:
             bilder.setdefault(repr(self.profil.lampe(0, farbe, "hell")), farbe)
         return list(bilder.values())
 
-    def lampe(self, taste, farbe, art):
+    @property
+    def helligkeit(self):
+        """Regelbar? "fine" = in vielen Stufen, "steps" = nur hell und dunkler, "none" = nicht"""
+        return getattr(self.profil, "HELLIGKEIT", "none") if self.profil else ""
+
+    def lampe(self, taste, farbe, art, prozent=100):
         if self._auf_out:
-            for m in self.profil.lampe(taste, farbe, art):
+            for m in self.profil.lampe(taste, farbe, art, *([prozent] if hasattr(self.profil, "HELLIGKEIT") else [])):
                 self._auf_out.send_message(m)
 
     def schliessen(self):

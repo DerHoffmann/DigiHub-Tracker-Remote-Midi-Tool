@@ -334,7 +334,7 @@ class Programm(unittest.TestCase):
         self.assertTrue(self.zeigt(4, _27=("cyan", "hell")))                                  # und beginnt von vorn
         self.assertFalse([g for g in gesehen if g[1] == "red" or g[2] == "blinkt" or g[0] >= 64])
         self.ruhe(301)
-        self.assertTrue(self.zeigt(6, _27=("cyan", "schwach"), _26=("white", "aus")))
+        self.assertTrue(self.zeigt(6, _27=("cyan", "mittel"), _26=("white", "aus")))
         gesehen.clear()
         time.sleep(5)
         self.assertEqual({g[0] for g in gesehen if g[2] != "aus"}, {27, 28, 35, 36})

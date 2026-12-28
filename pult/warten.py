@@ -23,6 +23,7 @@ def bild(felder, t, ring, schweif, dimmbar=(), kann_schwach=None, klein=False):
     radius, out = (t % dauer) * TEMPO, {}
     for n, w in zip(feld, weg):
         w -= innen
+        schwach = "mittel" if n in dimmbar else "schwach"
         hinten = radius - w                                   # so weit ist der Ring schon vorbei
         if not 0 <= hinten < SCHWEIF or klein and w > 0.1:
             continue
@@ -30,9 +31,9 @@ def bild(felder, t, ring, schweif, dimmbar=(), kann_schwach=None, klein=False):
             if hinten < 1:                                    # nur an und aus: schmaler Ring ohne Schweif
                 out[n] = (ring, "hell")
         elif hinten < 1:
-            out[n] = (ring, "hell" if w < 1.2 and not klein else "schwach")
+            out[n] = (ring, "hell" if w < 1.2 and not klein else schwach)
         elif hinten < 1.7:
-            out[n] = (schweif, "schwach")
+            out[n] = (schweif, schwach)
         elif n in dimmbar:
             out[n] = (schweif, "gedimmt")
     return out

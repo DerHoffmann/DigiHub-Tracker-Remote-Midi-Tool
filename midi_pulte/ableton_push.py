@@ -5,10 +5,11 @@ Farbe aus der Palette, Kanal 15 = Blinken. Dafuer gibt es keine Anleitung von Ab
 
 import re
 
-from midi_pulte._hilfe import palette, suche, zweiter_anschluss
+from midi_pulte._hilfe import palette, suche, ton, zweiter_anschluss
 
 NAME = "Ableton Push (1)"
 NOTE = [36 + (7 - r) * 8 + s for r in range(8) for s in range(8)]
+HELLIGKEIT = "steps"
 TASTEN = {(0x90, note): n for n, note in enumerate(NOTE)}
 START = [[0xF0, 0x47, 0x7F, 0x15, 0x62, 0x00, 0x01, 0x01, 0xF7]]      # User-Modus, geht ohne Ableton Live
 LEICHT = 20                # schwaecher gedrueckt gilt nicht: Nachbarpads melden oft 4 bis 15 von 127, gewollte Druecke meist ueber 35 (gemessen)
@@ -28,12 +29,12 @@ def taste(nachricht):
     return None if t and t[1] and nachricht[2] < LEICHT else t
 
 
-def lampe(n, farbe, art):
+def lampe(n, farbe, art, prozent=100):
     if n >= len(NOTE):
         return []
     aus = [0x90, NOTE[n], 0]
     if art == "aus":
         return [aus]
     if art == "blinkt":
-        return [aus, [0x9E, NOTE[n], palette(farbe)]]
-    return [[0x90, NOTE[n], palette(farbe, 2 if art == "schwach" else 0)]]
+        return [aus, [0x9E, NOTE[n], palette(farbe, ton(art, prozent))]]
+    return [[0x90, NOTE[n], palette(farbe, ton(art, prozent))]]

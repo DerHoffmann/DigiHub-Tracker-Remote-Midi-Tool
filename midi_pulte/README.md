@@ -59,7 +59,8 @@ Copy and adapt a similar file. Files starting with `_` are not desks.
 - `passt(port)` (matches): does this MIDI port belong to the device?
 - `taste(nachricht)` (button): → `(field, pressed)` or `None`
 - `lampe(n, farbe, art)` (light): → list of MIDI messages, empty for fields the device doesn't have. `art` is `aus` (off), `schwach` (dim), `hell` (bright) or `blinkt` (blinking). Colours: `green red orange yellow blue cyan purple pink white`
-- `DIMMBAR` (optional, dimmable): fields whose light also knows the `art` `gedimmt` (very dim)
+- `DIMMBAR` (optional, dimmable): fields whose light is reduced after a long time without activity. They also know the `art` `mittel` and `gedimmt` (very dim) for the waiting animation
+- `HELLIGKEIT` (optional, brightness): `"fine"` or `"steps"`. `lampe` then takes the brightness in percent as fourth argument
 - `FADER` (optional): `{(status, number): fader}`, 0 to 8 from the left
 - `START`, `ENDE` (optional): messages sent when connecting and disconnecting
 - `SELBST_BLINKEN = True` (optional): the device can't blink, the program does it instead.

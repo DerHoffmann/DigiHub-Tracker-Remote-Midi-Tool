@@ -6,9 +6,29 @@ PALETTE = {"red": 5, "orange": 9, "yellow": 13, "green": 21, "cyan": 37, "blue":
 
 def palette(farbe, dunkel=0):
     """Farbnummer. dunkel: um so viele Stufen dunkler, denn hinter jeder Farbe stehen ihre dunklen Toene."""
-    if dunkel and farbe not in PALETTE or dunkel and farbe == "white":
-        return 1
-    return PALETTE.get(farbe, 3) + dunkel
+    if farbe not in PALETTE or farbe == "white":            # Weiss 3, Grau 2, Dunkelgrau 1
+        return 3 - dunkel
+    return PALETTE[farbe] + dunkel
+
+
+APC_STUFEN = (10, 25, 50, 65, 75, 90, 100)                 # Helligkeit in Prozent auf Kanal 1 bis 7 (APC mini mk2, APC Key 25 mk2)
+
+
+def apc_feld(note, farbe, art, prozent=100):
+    """Lampe im Tastenfeld von APC mini mk2 und APC Key 25 mk2. "schwach" ist der dunkle Ton der Palette wie beim Ableton Push:
+    Dieselbe Farbe mit 25 % Licht sieht fuer das Auge fast so hell aus wie mit 100 %."""
+    if art == "aus":
+        return [[0x90, note, 0]]
+    soll = {"mittel": 25, "gedimmt": 10}.get(art, 100) * prozent / 100
+    kanal = min(range(7), key=lambda k: abs(APC_STUFEN[k] - soll))
+    if art == "schwach":                                    # der dunkle Ton ganz unten waere kaum noch zu sehen
+        return [[0x90 | max(1, kanal), note, palette(farbe, 2)]]
+    return [[0x9E if art == "blinkt" else 0x90 | kanal, note, palette(farbe)]]
+
+
+def ton(art, prozent):
+    """Fuer Geraete, die dunkler nur ueber die Palette koennen: so viele Stufen dunkler"""
+    return 2 if art == "schwach" else 0 if prozent >= 50 else 1
 
 
 def suche(tabelle, nachricht):

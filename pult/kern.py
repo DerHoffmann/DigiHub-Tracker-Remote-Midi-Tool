@@ -18,6 +18,7 @@ HALTEN_S = 1.0             # so lange muss Stopp gehalten werden
 PAUSE_S = 60.0             # Pause, wenn der Tracker den Schluessel ablehnt
 AUSFALL = 2                # so viele Abfragen muessen scheitern, bis die Verbindung als weg gilt
 BLINKEN_S = 0.25           # Takt fuer Geraete, die nicht selbst blinken koennen
+RUHE_PROZENT = 25          # so hell ist es nach langer Ruhe noch, gemessen an der eingestellten Helligkeit
 LAMPENTEST_S = 0.4         # so lange zeigt der Lampentest jede Farbe
 HINWEIS_S = 0.8            # so lange zeigt eine Taste, dass ein Befehl nicht ausgefuehrt wurde
 
@@ -92,6 +93,7 @@ class Pult:
         self.rev, self.keys = konfig.belegung_laden()
         self.lampen = "." * FELDER
         self.dim_min = self.off_min = 0.0
+        self.hell = 100                       # Helligkeit in Prozent, stellt der Tracker ein
         self.ruhe_seit = time.monotonic()     # letzter Druck oder letzte Aenderung
         self.warte_seit = time.monotonic()    # Beginn der Warte-Animation
         self.letzte = None                    # Lampen, Raum an und Belegung der letzten Antwort
@@ -360,7 +362,7 @@ class Pult:
             self.wecken.clear()
             with self.sperre:
                 cfg, lauf, rev = self.cfg, self.lauf, self.rev
-                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell, "faders": True, "sys": self._sys()}
+                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell, "faders": True, "bright": getattr(self.midi, "helligkeit", ""), "sys": self._sys()}
                 if self.midi.port:
                     da = set(self.midi.felder)
                     melden["fields"] = "".join("1" if n in da else "0" for n in range(FELDER))
@@ -417,7 +419,9 @@ class Pult:
                     konfig.belegung_speichern(self.rev, self.keys)
                 except OSError as exc:
                     logging.warning("Layout not saved: %s", exc)
-            stand = (lampen, bool(d.get("running")), d.get("rev"))
+            hell = d.get("bright")
+            self.hell = hell if type(hell) is int and 10 <= hell <= 100 else 100
+            stand = (lampen, bool(d.get("running")), d.get("rev"), self.hell)
             if self.zustand != VERBUNDEN or stand != self.letzte:
                 self._aktiv()
             self.letzte = stand
@@ -440,7 +444,10 @@ class Pult:
 
     # ------------------------------------------------------------ Geraet und Lampen
     def bild(self):
-        """Was das Geraet zeigen soll: {Taste: (Farbe, Art)}"""
+        """Was das Geraet zeigen soll: {Taste: (Farbe, Art)}, mit Prozent dahinter, wenn es nicht ganz hell sein soll"""
+        return {n: was if len(was) > 2 or was[1] == "aus" or self.hell == 100 else (*was, self.hell) for n, was in self._bild().items()}
+
+    def _bild(self):
         felder = self.midi.felder
         schritt = int((time.monotonic() - self.test_beginn) / LAMPENTEST_S)
         if schritt < len(self.test_farben):                   # gerade angeschlossen: alle Lampen kurz pruefen
@@ -453,15 +460,17 @@ class Pult:
             return out
         stufe, dimmbar = self.stufe(), self.midi.dimmbar
         for n in felder:
-            e, art = self.keys.get(str(n)), ARTEN.get(self.lampen[n], "aus")
+            e, art, leise = self.keys.get(str(n)), ARTEN.get(self.lampen[n], "aus"), False
             if stufe and e and not (e.get("fn") in MELDER and art == "blinkt"):          # Meldungen blinken immer hell
-                art = "aus" if stufe == "aus" else "gedimmt" if n in dimmbar and art != "aus" else art
+                art, leise = "aus" if stufe == "aus" else art, n in dimmbar      # aktiv und verfuegbar bleiben unterscheidbar
             if e and art != "aus":
                 out[n] = (str(e.get("color") or "white"), art)
                 if n in self.gehalten:                        # Stopp wird gehalten
                     out[n] = (out[n][0], "blinkt")
                 if self.hinweis.get(n, 0) > jetzt:
                     out[n] = ("red", "blinkt")
+                if leise:
+                    out[n] = (*out[n], max(1, self.hell * RUHE_PROZENT // 100))
         return out
 
     def _schleife(self):
@@ -484,7 +493,7 @@ class Pult:
                         selbst = getattr(self.midi, "selbst_blinken", False)
                         for n, was in self.bild().items():
                             if selbst and was[1] == "blinkt":
-                                was = (was[0], "aus" if aus else "hell")
+                                was = (was[0], "aus") if aus else (was[0], "hell", *was[2:])
                             if self.gezeichnet.get(n) != was:
                                 self.midi.lampe(n, *was)
                                 self.gezeichnet[n] = was
