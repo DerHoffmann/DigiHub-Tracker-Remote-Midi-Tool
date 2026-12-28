@@ -87,8 +87,8 @@ class FakeMidi:
         out, self.neu = self.neu, []
         return [e if isinstance(e, dict) else {"midi": [144, e[0], 127 * e[1]], "key": e[0], "down": e[1]} for e in out]
 
-    def lampe(self, n, farbe, art):
-        self.led[n] = (farbe, art)
+    def lampe(self, n, farbe, art, *prozent):
+        self.led[n] = (farbe, art, *prozent)
 
     def schliessen(self):
         self.port = ""
@@ -281,7 +281,7 @@ class Programm(unittest.TestCase):
         self.ruhe(299)
         self.assertEqual(self.p.stufe(), "")
         self.ruhe(301)
-        self.assertTrue(self.zeigt(_0=("green", "gedimmt"), _1=("red", "gedimmt"), _2=("blue", "gedimmt"), _3=("red", "blinkt"), _64=("red", "hell")))
+        self.assertTrue(self.zeigt(_0=("green", "schwach", 25), _1=("red", "hell", 25), _2=("blue", "blinkt", 25), _3=("red", "blinkt"), _64=("red", "hell")))      # aktiv bleibt heller
         self.m.neu.append((0, True))                              # nur gedimmt: wirkt sofort
         self.assertTrue(self.zeigt(_0=("green", "schwach"), _1=("red", "hell")))
         self.assertTrue(bis(lambda: self.t.befehle == [(0, "b", False)]))
@@ -294,6 +294,21 @@ class Programm(unittest.TestCase):
         self.assertEqual(len(self.t.befehle), 1)
         self.m.neu.append((0, True))
         self.assertTrue(bis(lambda: len(self.t.befehle) == 2))
+
+    def test_helligkeit_vom_tracker(self):
+        self.t.keys, self.t.rev, self.t.lampen = {**self.t.keys, "3": {"fn": "fault", "color": "red"}}, "b", "db.h" + "." * 60
+        self.t.mehr = {"bright": 50, "dim_min": 5}
+        self.assertTrue(self.zeigt(_0=("green", "schwach", 50), _1=("red", "hell", 50), _3=("red", "blinkt", 50)))
+        self.assertIn("bright", self.t.gemeldet)
+        self.ruhe(301)
+        self.assertTrue(self.zeigt(_0=("green", "schwach", 12), _1=("red", "hell", 12), _3=("red", "blinkt", 50)))
+        self.t.mehr = {"bright": 80, "dim_min": 5}                # verstellt: aufwecken, damit man es sieht
+        self.assertTrue(self.zeigt(_1=("red", "hell", 80)))
+        for falsch in (0, 101, "50", True, None):
+            self.t.mehr = {"bright": 50}
+            self.assertTrue(self.zeigt(_1=("red", "hell", 50)))
+            self.t.mehr = {"bright": falsch}
+            self.assertTrue(self.zeigt(_1=("red", "hell")), falsch)
 
     def test_aenderung_im_tracker_weckt(self):
         self.t.mehr = {"dim_min": 0, "off_min": 1}
@@ -315,7 +330,7 @@ class Programm(unittest.TestCase):
         self.assertTrue(self.zeigt(4, _27=("cyan", "hell"), _0=("white", "aus")))
         lampe = self.m.lampe
         self.m.lampe = lambda n, farbe, art: (gesehen.append((n, farbe, art)), lampe(n, farbe, art))
-        self.assertTrue(self.zeigt(4, _0=("cyan", "schwach"), _27=("white", "aus")))          # der Ring ist aussen angekommen
+        self.assertTrue(self.zeigt(4, _0=("cyan", "mittel"), _27=("white", "aus")))          # der Ring ist aussen angekommen
         self.assertTrue(self.zeigt(4, _27=("cyan", "hell")))                                  # und beginnt von vorn
         self.assertFalse([g for g in gesehen if g[1] == "red" or g[2] == "blinkt" or g[0] >= 64])
         self.ruhe(301)
@@ -821,6 +836,21 @@ class MidiPulte(unittest.TestCase):
                             self.gueltig(m)
                 for m in (*getattr(p, "START", ()), *getattr(p, "ENDE", ())):
                     self.gueltig(m)
+
+    def test_helligkeit_je_geraet(self):
+        from midi_pulte import apc_mini_mk2 as apc, ableton_push as push
+        self.assertEqual([apc.lampe(0, "red", "hell", p)[0][0] & 15 for p in (100, 90, 75, 65, 50, 25, 10, 2)], [6, 5, 4, 3, 2, 1, 0, 0])
+        self.assertEqual((apc.lampe(0, "green", "hell"), apc.lampe(0, "green", "schwach")), ([[0x96, 56, 21]], [[0x96, 56, 23]]))
+        self.assertEqual(push.lampe(0, "green", "schwach"), [[0x90, 92, 23]])                 # derselbe dunkle Ton wie beim Akai
+        for p in PULTE:
+            if hasattr(p, "HELLIGKEIT"):
+                for farbe in FARBEN:
+                    for prozent in (1, 10, 25, 50, 100):                                      # immer drei verschiedene Bilder
+                        bilder = [p.lampe(0, farbe, a, prozent) for a in ("aus", "schwach", "hell")]
+                        self.assertEqual(len({repr(b) for b in bilder}), 3, (p.NAME, farbe, prozent))
+                        for m in sum(bilder, []):
+                            self.gueltig(m)
+                self.assertNotEqual(p.lampe(0, "red", "hell", 25), p.lampe(0, "red", "hell", 100))
 
     def gueltig(self, m):
         self.assertGreaterEqual(m[0], 0x80)
