@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from midi_pulte import PULTE, profil_fuer  # noqa: E402
-from pult import diagnose, einrichten, kern, konfig, update, usb, warten  # noqa: E402
+from pult import diagnose, einrichten, kern, konfig, schirm, update, usb, warten  # noqa: E402
 from pult.midi import Midi  # noqa: E402
 
 if konfig.MAC:                                                                      # die Tests sollen nichts im Schluesselbund hinterlassen
@@ -34,7 +34,7 @@ class Tracker(http.server.ThreadingHTTPServer):
         self.keys = {"0": {"fn": "start", "color": "green"}, "1": {"fn": "stop", "color": "red"}}
         self.lampen = "db" + "." * 62
         self.mehr, self.live_antwort, self.pakete = {}, {}, []
-        self.fader, self.fader_status = [], 200
+        self.fader, self.fader_status, self.regler, self.grund = [], 200, [], ""
 
 
 class Antwort(http.server.BaseHTTPRequestHandler):
@@ -55,13 +55,16 @@ class Antwort(http.server.BaseHTTPRequestHandler):
         elif status == 200 and self.path == "/pult/fader":
             t.fader.append((time.monotonic(), body))
             status, d = t.fader_status, {"ok": True}
+        elif status == 200 and self.path == "/pult/regler":
+            t.regler.append(body)
+            status, d = t.fader_status, {"ok": True}
         elif status == 200 and self.path == "/pult/live":
             t.pakete.append((time.monotonic(), body["events"]))
             d = {"ok": True, "live": t.mehr.get("live", False), "learn": t.mehr.get("learn", False), **t.live_antwort}
         elif status == 200:
             t.befehle.append((body["key"], body["rev"], body["held"]))
             time.sleep(t.bremse)
-            d = {"ok": True}
+            status, d = (400, {"error": t.grund}) if t.grund else (200, {"ok": True})
         roh = json.dumps(d).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(roh)))
@@ -73,7 +76,7 @@ class FakeMidi:
     modell, felder, dimmbar = "Akai APC mini mk2", range(80), range(64)
 
     def __init__(self):
-        self.port, self.steckt, self.led, self.neu = "", True, {}, []
+        self.port, self.steckt, self.led, self.neu, self.text = "", True, {}, [], {}
 
     def da(self):
         return self.steckt
@@ -89,6 +92,9 @@ class FakeMidi:
 
     def lampe(self, n, farbe, art, *prozent):
         self.led[n] = (farbe, art, *prozent)
+
+    def schirm(self, zeile, text):
+        self.text[zeile] = text
 
     def schliessen(self):
         self.port = ""
@@ -457,6 +463,111 @@ class Programm(unittest.TestCase):
         self.assertTrue(naechster(14))
         self.assertEqual(self.t.fader[-1][1]["rev"], "b")
 
+    # ---------------------------------------------------------- Display und Drehregler am Ableton Push
+    def push(self, **screen):
+        self.m.hat_schirm = True
+        self.t.mehr = {**self.t.mehr, "knobs": True, "faders": [0, 1, 8], "screen": {
+            "scene": "Vortrag", "zone": "Bühne", "held": False, "left": 700, "fault": [], "warn": [], "keys": {"0": "Start", "1": "Stopp: 1 s halten"},
+            "faders": {"0": {"name": "Master", "level": 50, "max": 100}, "1": {"name": "Redner", "level": 78, "max": 80}, "8": {"name": "Bus A", "level": 20, "max": 100}}, **screen}}
+        self.assertTrue(bis(lambda: self.p.fader_belegt == {0, 1, 8} and self.p.knobs and "Master" in self.m.text.get(0, "")))
+
+    def drehen(self, n, *schritte):
+        self.m.neu += [{"midi": [176, 71 + n, s % 128], "fader": n, "step": s} for s in schritte]
+
+    def test_display_nur_wenn_vorhanden(self):
+        self.assertTrue(bis(lambda: self.t.gemeldet.get("display") is False))
+        self.assertEqual((self.t.gemeldet["knobs"], self.t.gemeldet["lang"], self.m.text), (True, "de", {}))
+        self.m.hat_schirm = True                                  # alter Tracker ohne "screen": Raum und Zustand stehen trotzdem da
+        self.assertTrue(bis(lambda: self.m.text.get(2, "").startswith("Raum1 AUS")))
+        self.assertTrue(bis(lambda: self.t.gemeldet.get("display") is True))
+
+    def test_display_zeigt_taste_grund_und_verbindung(self):
+        self.push()
+        self.assertTrue(bis(lambda: self.m.text[2] == "Raum1 AUS        Szene: Vortrag   Zone: Buehne     noch 12 min      "))
+        self.t.grund = "Kamera antwortet nicht"
+        self.m.neu.append((0, True))
+        self.assertTrue(bis(lambda: self.m.text[3].startswith("Nicht ausgefuehrt: Kamera antwortet nicht")))
+        with mock.patch.object(kern, "GRUND_S", 0):
+            self.m.neu.append((0, True))
+            self.assertTrue(bis(lambda: self.m.text[3].strip() == "Start"))
+        self.t.mehr["screen"]["keys"]["0"] = "Start: läuft"         # der Text der letzten Taste geht mit
+        self.assertTrue(bis(lambda: self.m.text[3].strip() == "Start: laeuft"))
+        self.t.status = 503
+        self.assertTrue(bis(lambda: "Keine Verbindung" in self.m.text[1] and not self.m.text[0].strip()))
+        self.t.status = 200
+        self.assertTrue(bis(lambda: "Master" in self.m.text[0]))
+        self.m.text.clear()                                       # neu eingesteckt: alles noch einmal zeichnen
+        self.m.steckt = False
+        self.assertTrue(bis(lambda: not self.m.port))
+        self.m.steckt = True
+        self.assertTrue(bis(lambda: "Master" in self.m.text.get(0, "")))
+
+    def test_drehregler(self):
+        self.push()
+        self.drehen(0, 1, 2, 1, -1)
+        self.assertTrue(bis(lambda: self.m.text[0].startswith("53 % "), 0.5))                  # sofort, ohne auf den Tracker zu warten
+        self.assertTrue(bis(lambda: sum(b["steps"].get("0", 0) for b in self.t.regler) == 3))
+        self.assertEqual((self.t.regler[0]["rev"], self.t.fader), ("a", []))
+        self.drehen(1, 9)                                         # Obergrenze 80
+        self.assertTrue(bis(lambda: "80 % " in self.m.text[0]))
+        self.drehen(8, -30)                                       # der Master rechts hat keinen Platz ueber sich
+        self.assertTrue(bis(lambda: self.m.text[3].endswith("Bus A [      ] 0 %")))
+        self.assertTrue(bis(lambda: "Master" in self.m.text[0] and not self.m.text[3].strip(), 3))
+        time.sleep(0.2)
+        n = len(self.t.regler)
+        self.drehen(5, 1)                                         # nicht belegt
+        self.t.mehr["learn"] = True
+        self.assertTrue(bis(lambda: self.p.learn and "Lernen" in self.m.text[3]))
+        self.drehen(0, 1)
+        time.sleep(0.3)
+        self.assertEqual(len(self.t.regler), n)
+
+    def test_drehregler_alter_tracker_und_fehler(self):
+        self.push()
+        self.t.fader_status = 500                                 # verloren, nie wiederholt
+        self.drehen(0, 1)
+        self.assertTrue(bis(lambda: self.t.regler))
+        time.sleep(0.4)
+        self.assertEqual(len(self.t.regler), 1)
+        self.t.fader_status = 200
+        self.t.mehr["knobs"] = False
+        self.assertTrue(bis(lambda: not self.p.knobs))
+        self.drehen(0, 1)
+        time.sleep(0.3)
+        self.assertEqual(len(self.t.regler), 1)
+
+    def test_eigener_text_vom_tracker(self):
+        self.push(off_min=0)
+        self.t.mehr["off_min"] = 1
+        self.assertTrue(bis(lambda: self.p.off_min == 1))
+        self.ruhe(61)
+        self.assertTrue(bis(lambda: not "".join(self.m.text.values()).strip()))
+        self.t.mehr["screen"]["lines"] = ["", "", "", "Bitte Mikro 2 leiser"]              # weckt das dunkle Pult
+        self.assertTrue(bis(lambda: self.m.text[3].strip() == "Bitte Mikro 2 leiser" and "Master" in self.m.text[0]))
+        self.t.mehr["screen"]["lines"] = ["Willkommen", "", "", ""]
+        self.assertTrue(bis(lambda: self.m.text[0].strip() == "Willkommen" and not self.m.text[3].strip()))
+        self.drehen(0, 1)
+        self.assertTrue(bis(lambda: self.m.text[0].startswith("51 %"), 0.5))
+        self.assertTrue(bis(lambda: self.m.text[0].strip() == "Willkommen", 3))
+
+    def test_display_dunkel_und_kaputte_angaben(self):
+        self.push()
+        self.t.mehr["off_min"] = 1
+        self.assertTrue(bis(lambda: self.p.off_min == 1))
+        self.ruhe(61)
+        self.assertTrue(bis(lambda: not "".join(self.m.text.values()).strip()))
+        self.t.mehr["screen"]["fault"] = ["Kamera 2 weg"]
+        self.assertTrue(bis(lambda: self.m.text[3].startswith("Stoerung: Kamera 2 weg")))
+        self.drehen(0, 1)                                         # weckt und wirkt sofort
+        self.assertTrue(bis(lambda: self.m.text[0].startswith("51 %") and self.t.regler))
+        for kaputt in ("x", [], {"faders": [1], "keys": 3, "fault": "x", "left": "y"}, {"faders": {"0": 5, "1": {"level": "z"}}, "left": float("1e999")}):
+            self.t.mehr["screen"] = kaputt
+            time.sleep(1.1)
+            self.drehen(0, 1)
+            self.m.neu.append((0, True))
+        self.assertTrue(bis(lambda: len(self.t.befehle) == 4))
+        self.assertTrue(self.m.port)
+
     def test_lernen_schaltet_nichts(self):
         self.m.neu.append((1, True))                              # Stopp wird gerade gehalten
         self.assertTrue(bis(lambda: self.p.gehalten))
@@ -800,6 +911,44 @@ class MidiPulte(unittest.TestCase):
                          ("MIDIIN2 (Ableton Push 2)", 0), ("Ableton Push 2 User Port", 0), ("Ableton Push 3:Ableton Push 3 MIDI 2", 0)):
             self.assertEqual(p.passt(port), bool(ja), port)
         self.assertEqual([p.taste(m) for m in ([0x90, 92, 15], [0x80, 92, 0], [0x90, 92, 25])], [None, (0, False), (0, True)])       # nur gestreift
+
+    def test_push_display_und_regler(self):
+        from midi_pulte import ableton_push as p
+        for text in ("", "Bühne\x00", "x" * 99):
+            self.gueltig(p.schirm(3, text))
+            self.assertEqual((len(p.schirm(3, text)), p.schirm(3, text)[4:8]), (77, [0x1B, 0, 0x45, 0]))
+        m, roh = Midi.__new__(Midi), [[0xB0, 71, 3], [0xB0, 78, 126], [0xB0, 79, 127], [0xB0, 71, 0], [0x90, 0, 127]]
+        m.profil, m._auf_in = p, mock.Mock()
+        m._auf_in.get_message.side_effect = [(r, 0.0) for r in roh] + [None]
+        self.assertEqual(m.ereignisse(), [{"midi": [0xB0, 71, 3], "fader": 0, "step": 3}, {"midi": [0xB0, 78, 126], "fader": 7, "step": -2}, {"midi": [0xB0, 79, 127], "fader": 8, "step": -1},
+                                          {"midi": [0xB0, 71, 0]}, {"midi": [0x90, 0, 127]}])
+        self.assertTrue(m.hat_schirm)
+        for m.profil in PULTE:
+            self.assertEqual(m.hat_schirm, m.profil is p)
+
+    def test_schirm_aufteilung(self):
+        faders = {str(n): {"name": f"Mikrofon {n}", "level": n * 14, "max": 100} for n in range(8)}
+        z = schirm.zeilen("verbunden", raum="Großer Saal im Erdgeschoss", laeuft=True, daten={"faders": {**faders, "3": {"name": "Weg", "level": None}}, "scene": "Café", "zone": "Tisch", "held": True, "left": 1}, gedreht={2: 30})
+        self.assertEqual({len(x) for x in z}, {68})
+        self.assertEqual(z[0], "Mikrofon Mikrofon30 %     Weg     Mikrofon MikrofonMikrofon Mikrofon")
+        self.assertEqual(z[1], "[      ] [=     ][==    ]   ---   [===   ] [====  ][===== ] [======]")
+        self.assertEqual(z[2], "Grosser Sa LAEUFT" "Szene: Cafe      " "Halt: Tisch      " "noch 1 min       ")
+        lang = {"fault": ["A" * 50, "B" * 50], "warn": ["w"]}
+        a, b = (schirm.zeilen("verbunden", daten=lang, zeit=t)[3] for t in (0, 2))
+        self.assertEqual((len(a), a[:12], b[0], b[1:3]), (68, "Stoerung: AA", "A", "AA"))
+        self.assertIn("Fault: ", schirm.zeilen("verbunden", daten=lang, deutsch=False)[3])
+        self.assertIn("Raum fehlt", schirm.zeilen("verbunden", raum_ok=False)[3])
+        zeigt = lambda lines, **mehr: schirm.zeilen("verbunden", daten={"lines": lines, "scene": "S", "faders": faders, **mehr}, taste="Start")
+        self.assertEqual(zeigt(["", "", "", ""]), zeigt(None))                                   # leer = automatisch
+        self.assertEqual([x.strip() for x in zeigt(["Grüße", "b", "c", "d"])], ["Gruesse", "b", "c", "d"])
+        self.assertTrue(zeigt(["", "", "", "d"], fault=["weg"])[3].startswith("Stoerung: weg"))   # Stoerung geht vor
+        for kaputt in ("x", [1, None], ["y" * 200] * 9, [["z"]]):
+            self.assertEqual([len(x) for x in zeigt(kaputt)], [68] * 4)
+        for zustand in ("start", "getrennt", "abgelehnt", "leer"):
+            for deutsch in (True, False):
+                z = schirm.zeilen(zustand, deutsch=deutsch)
+                self.assertTrue(z[1].strip() and {len(x) for x in z} == {68})
+        self.assertEqual(set(schirm.DE), set(schirm.EN))
 
     def test_jedes_pult(self):
         self.assertEqual({p.__name__.split(".")[-1] for p in PULTE}, set(self.GERAETE))

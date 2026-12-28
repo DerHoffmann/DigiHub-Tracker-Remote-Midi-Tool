@@ -92,7 +92,7 @@ def main():
         if not konfig.einzeln():
             sys.exit("DigiHub-Tracker-Remote-Midi-Tool is already running.")
         protokoll(False)                                    # der Dienst schreibt ins Journal
-        pult, halt = Pult(midi_oeffnen()), threading.Event()
+        pult, halt = Pult(midi_oeffnen(), deutsch=os.environ.get("LANG", "").lower().startswith("de")), threading.Event()
         for s in (signal.SIGINT, signal.SIGTERM):
             signal.signal(s, lambda *_: halt.set())
         pult.start()
@@ -113,7 +113,7 @@ def main():
     if fenster.schon_offen(zeigen=not a.minimiert):
         return
     protokoll(True)
-    pult = Pult(midi_oeffnen())
+    pult = Pult(midi_oeffnen(), deutsch=fenster.deutsch())
     pult.start()
     try:
         fenster.zeigen(pult, a.minimiert, a.nach_update)

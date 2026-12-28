@@ -136,6 +136,8 @@ On Linux the key is stored unencrypted in a file that only the service can read.
 
 **Faders:** in the tracker you can assign faders to a vMix volume, for example the master or a bus. Nothing is assigned by default. A fader has no motor, so it only takes over once it reaches the current volume. This works with the Akai APC mini mk2.
 
+**Knobs and display of the Ableton Push (first generation)** *(1.13)*: the 9 endless knobs control vMix volumes and are assigned in the tracker like faders. They work at once and never make the volume jump. The display shows name and volume below each knob, then room, scene, zone, time left and messages. In the tracker you can also write your own text into each of the 4 lines. All this needs tracker 1.68.0 or newer, with an older one the display only shows the room and its state.
+
 **MIDI learn:** while it is running in the tracker, the desk switches nothing.
 
 Desks without dimmable lights leave available buttons off. Stop must be held for 1 second.

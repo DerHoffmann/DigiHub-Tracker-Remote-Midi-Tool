@@ -58,7 +58,7 @@ cp "$WORK/dist/$NAME" "$WORK/$ARCH/"
 chmod 755 "$WORK/$ARCH/$NAME"
 paket "$ARCH"
 cp digihub_pult.py "$WORK/source/"
-cp pult/{__init__,anzeige,box,diagnose,einrichten,kern,konfig,midi,update,warten}.py pult/{box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
+cp pult/{__init__,anzeige,box,diagnose,einrichten,kern,konfig,midi,schirm,update,warten}.py pult/{box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
 cp -r midi_pulte "$WORK/source/"
 (cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.box, pult.einrichten, pult.midi") || { echo "ERROR: a file is missing in the source package"; exit 1; }
 paket source

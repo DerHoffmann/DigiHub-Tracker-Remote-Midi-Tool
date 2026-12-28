@@ -27,7 +27,7 @@ The "Regiepulte" (control desks) page in the tracker always shows 8x8 buttons. I
 
 **Lights that are on and off only:** available buttons stay off, only active ones light up. With single-colour lights, "no connection" and "key rejected" look the same, the program window shows which one it is.
 
-Knobs and faders are not used. The exception is the APC mini mk2: its faders can control vMix volumes through the tracker. The **Faderfox PC4** only has knobs and no buttons, so there is no profile for it.
+Knobs and faders are not used. Exceptions: the faders of the APC mini mk2 and the 9 endless knobs of the first Ableton Push can control vMix volumes through the tracker. The **Faderfox PC4** only has knobs and no buttons, so there is no profile for it.
 
 ## Device settings
 
@@ -41,7 +41,7 @@ All profiles assume factory settings. Also required:
 
 ## What has been tested
 
-Only the APC mini mk2 has been tested on the real device: buttons, colours, dim and bright, blinking, and holding stop for 1 second. The tracker was simulated. On the first Ableton Push, the switch to User Mode and presses in all rows were checked on the real device, not yet a complete session with the tracker. Very light presses are ignored, because the pads also react when only brushed. All other profiles were written from documentation and only tested in simulation. The following details are not in the manufacturers' documentation and come from other sources:
+Only the APC mini mk2 has been tested on the real device: buttons, colours, dim and bright, blinking, and holding stop for 1 second. The tracker was simulated. On the first Ableton Push, the switch to User Mode and presses in all rows as well as the numbers of its 9 knobs and the text display were checked on the real device, not yet a complete session with the tracker. Very light presses are ignored, because the pads also react when only brushed. All other profiles were written from documentation and only tested in simulation. The following details are not in the manufacturers' documentation and come from other sources:
 
 - Ableton Push: all commands
 - Launch Control and Launch Control XL: note numbers of the buttons
@@ -62,6 +62,8 @@ Copy and adapt a similar file. Files starting with `_` are not desks.
 - `DIMMBAR` (optional, dimmable): fields whose light is reduced after a long time without activity. They also know the `art` `mittel` and `gedimmt` (very dim) for the waiting animation
 - `HELLIGKEIT` (optional, brightness): `"fine"` or `"steps"`. `lampe` then takes the brightness in percent as fourth argument
 - `FADER` (optional): `{(status, number): fader}`, 0 to 8 from the left
+- `REGLER` (optional): `{(status, number): knob}`, 0 to 8, for endless knobs that send 1, 2, ... to the right and 127, 126, ... to the left
+- `SCHIRM = 4` and `schirm(zeile, text)` (optional): text display with 4 lines of 68 characters → one MIDI message
 - `START`, `ENDE` (optional): messages sent when connecting and disconnecting
 - `SELBST_BLINKEN = True` (optional): the device can't blink, the program does it instead.
 

@@ -11,7 +11,7 @@ import queue
 import threading
 import time
 
-from pult import PULT_VERSION, diagnose, konfig, warten
+from pult import PULT_VERSION, diagnose, konfig, schirm, warten
 
 ABFRAGE_S = 1.0            # Abstand der Statusabfragen
 HALTEN_S = 1.0             # so lange muss Stopp gehalten werden
@@ -20,6 +20,8 @@ AUSFALL = 2                # so viele Abfragen muessen scheitern, bis die Verbin
 BLINKEN_S = 0.25           # Takt fuer Geraete, die nicht selbst blinken koennen
 RUHE_PROZENT = 25          # so hell ist es nach langer Ruhe noch, gemessen an der eingestellten Helligkeit
 LAMPENTEST_S = 0.4         # so lange zeigt der Lampentest jede Farbe
+GRUND_S = 4.0              # so lange steht der Grund dafuer im Display
+DREHEN_S = 1.5             # so lange zeigt das Display den selbst gerechneten Wert eines Drehreglers, danach wieder den vom Tracker
 HINWEIS_S = 0.8            # so lange zeigt eine Taste, dass ein Befehl nicht ausgefuehrt wurde
 
 DIAGNOSE_S = 10.0          # so oft werden die Angaben zum Rechner neu gelesen
@@ -78,8 +80,8 @@ def minuten(wert):
 
 
 class Pult:
-    def __init__(self, midi, cfg=None, senden=anfrage):
-        self.midi, self.senden = midi, senden
+    def __init__(self, midi, cfg=None, senden=anfrage, deutsch=True):
+        self.midi, self.senden, self.deutsch = midi, senden, deutsch
         self.cfg = cfg or konfig.laden()
         self.sperre = threading.RLock()
         self.ende, self.wecken = threading.Event(), threading.Event()
@@ -102,6 +104,11 @@ class Pult:
         self.fader_belegt = set()             # diese Fader regeln im Tracker etwas
         self.fader_werte, self.fader_da = {}, threading.Event()       # Fader -> neuester Wert, noch nicht gesendet
         self.fader_neu = True                 # der Tracker soll die Fader neu abholen, weil Bewegungen fehlen koennen
+        self.knobs, self.schritte = False, {}                         # Tracker kennt Drehregler; Regler -> Schritte, noch nicht gesendet
+        self.gedreht = {}                     # Regler -> (wann, Wert fuers Display)
+        self.screen = {}                      # Inhalt fuers Display vom Tracker
+        self.zuletzt, self.grund = None, ("", 0.0)                    # zuletzt gedrueckte Taste; warum sie nicht ging und bis wann das dasteht
+        self.schirm_kaputt = False
         self.gehalten = {}                    # Stopp-Taste -> seit wann gedrueckt
         self.hinweis = {}                     # Taste -> bis wann sie "nicht ausgefuehrt" zeigt
         self.gezeichnet = {}                  # was das Geraet gerade zeigt
@@ -181,7 +188,10 @@ class Pult:
             if self.zustand == VERBUNDEN and (self.live or self.learn):
                 self.live_werte.append(e)
                 self.live_da.set()
-            if "fader" in e:                                  # wirkt auch aus dem Dunkeln sofort
+            if "step" in e:                                   # Drehregler, wirkt auch aus dem Dunkeln sofort
+                if self.zustand == VERBUNDEN and self.knobs and not self.learn and e["fader"] in self.fader_belegt:
+                    self._drehen(e["fader"], e["step"])
+            elif "fader" in e:                                # wirkt auch aus dem Dunkeln sofort
                 if self.zustand != VERBUNDEN or self.learn:
                     self.fader_neu = True
                 elif e["fader"] in self.fader_belegt:
@@ -192,6 +202,18 @@ class Pult:
                     self.taste(e["key"], e["down"])
                 self.gezeichnet.pop(e["key"], None)           # manche Geraete schalten beim Druecken ihre Lampe selbst um
 
+    def _drehen(self, n, schritte):
+        self.schritte[n] = self.schritte.get(n, 0) + schritte
+        self.fader_da.set()
+        f = self.screen.get("faders")
+        f = f.get(str(n)) if isinstance(f, dict) else None
+        if not isinstance(f, dict) or type(f.get("level")) is not int:
+            return
+        jetzt, oben = time.monotonic(), f["max"] if type(f.get("max")) is int else 100
+        wann, alt = self.gedreht.get(n, (-99.0, 0))
+        alt = alt if jetzt - wann < DREHEN_S else f["level"]          # gleiche Rechnung wie im Tracker, damit die Anzeige sofort mitgeht
+        self.gedreht[n] = jetzt, max(0, alt + schritte) if schritte < 0 else max(alt, min(oben, alt + schritte))
+
     def taste(self, nr, gedrueckt):
         """Kommt vom MIDI-Geraet. Ohne Verbindung passiert nichts, und es wird auch nichts nachgeholt."""
         with self.sperre:
@@ -201,6 +223,7 @@ class Pult:
             if self.zustand != VERBUNDEN or self.learn or self.lampen[nr] == ".":
                 return
             fn = self.keys.get(str(nr), {}).get("fn")
+            self.zuletzt, self.grund = str(nr), ("", 0.0)
             if fn == "stop":
                 self.gehalten[nr] = time.monotonic()
             elif fn and fn not in MELDER:
@@ -231,6 +254,8 @@ class Pult:
                 logging.warning("Button %d not carried out: %s", nr, fehler)
                 with self.sperre:
                     self.hinweis[nr] = time.monotonic() + HINWEIS_S
+                    if fehler != "ignored":                   # ein Doppeldruck braucht keine Erklaerung
+                        self.grund = fehler, time.monotonic() + GRUND_S
             self.wecken.set()                                 # Lampen gleich nachziehen
 
     # ------------------------------------------------------------ Fader
@@ -238,6 +263,8 @@ class Pult:
         """Fader nicht mehr senden, bis der Tracker sie wieder nennt. Danach muss er sie neu abholen."""
         self.fader_belegt, self.fader_neu = set(), True
         self.fader_werte.clear()
+        self.schritte.clear()
+        self.gedreht.clear()
 
     def _fader_senden(self):
         while not self.ende.is_set():
@@ -245,17 +272,21 @@ class Pult:
             self.fader_da.clear()
             while not self.ende.is_set():
                 with self.sperre:
-                    if not self.fader_werte:
+                    if not self.fader_werte and not self.schritte:
                         break
                     cfg, lauf = self.cfg, self.lauf
-                    daten = {"rev": self.rev, "values": {str(n): w for n, w in sorted(self.fader_werte.items())}}
-                    if self.fader_neu:
-                        daten["reset"] = True
-                    self.fader_neu = False
-                    self.fader_werte.clear()
+                    if self.schritte:                         # ein Geraet hat Fader oder Drehregler, nie beides
+                        pfad, daten = "/pult/regler", {"rev": self.rev, "steps": {str(n): w for n, w in sorted(self.schritte.items())}}
+                        self.schritte.clear()
+                    else:
+                        pfad, daten = "/pult/fader", {"rev": self.rev, "values": {str(n): w for n, w in sorted(self.fader_werte.items())}}
+                        if self.fader_neu:
+                            daten["reset"] = True
+                        self.fader_neu = False
+                        self.fader_werte.clear()
                 beginn = time.monotonic()
                 try:
-                    self.senden(cfg, "/pult/fader", daten, 2.0)
+                    self.senden(cfg, pfad, daten, 2.0)
                 except Abgelehnt as exc:
                     self._abgelehnt(lauf, str(exc))
                 except Exception as exc:                      # nie wiederholen, der Wert ist verloren
@@ -362,7 +393,8 @@ class Pult:
             self.wecken.clear()
             with self.sperre:
                 cfg, lauf, rev = self.cfg, self.lauf, self.rev
-                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell, "faders": True, "bright": getattr(self.midi, "helligkeit", ""), "sys": self._sys()}
+                melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell, "faders": True, "bright": getattr(self.midi, "helligkeit", ""), "sys": self._sys(),
+                          "knobs": True, "display": bool(self.midi.port) and getattr(self.midi, "hat_schirm", False), "lang": "de" if self.deutsch else "en"}
                 if self.midi.port:
                     da = set(self.midi.felder)
                     melden["fields"] = "".join("1" if n in da else "0" for n in range(FELDER))
@@ -413,6 +445,7 @@ class Pult:
                     logging.info("MIDI: %s", exc)
                 self.rev, self.keys = str(neu.get("rev") or ""), neu["keys"]
                 self._fader_weg()
+                self.zuletzt = None
                 self.gehalten.clear()                         # eine schon gedrueckte Taste loest nichts Neues aus
                 logging.info("New layout %s loaded", self.rev)
                 try:
@@ -421,7 +454,8 @@ class Pult:
                     logging.warning("Layout not saved: %s", exc)
             hell = d.get("bright")
             self.hell = hell if type(hell) is int and 10 <= hell <= 100 else 100
-            stand = (lampen, bool(d.get("running")), d.get("rev"), self.hell)
+            bild = d["screen"] if isinstance(d.get("screen"), dict) else {}
+            stand = (lampen, bool(d.get("running")), d.get("rev"), self.hell, repr(bild.get("lines")))          # neuer Text im Display weckt auch
             if self.zustand != VERBUNDEN or stand != self.letzte:
                 self._aktiv()
             self.letzte = stand
@@ -434,6 +468,7 @@ class Pult:
             # Gehoeren Lampen und Belegung nicht zusammen, bleibt es bis zur naechsten Abfrage dunkel
             self.lampen = lampen.ljust(FELDER, ".") if d.get("rev") == self.rev else "." * FELDER
             self._modus(d)
+            self.screen, self.knobs = d["screen"] if isinstance(d.get("screen"), dict) and d.get("rev") == self.rev else {}, d.get("knobs") is True
             fader = d.get("faders") if d.get("rev") == self.rev and not self.learn else None
             fader = {n for n in fader if isinstance(n, int) and 0 <= n <= 8} if isinstance(fader, list) else set()
             if fader - self.fader_belegt:
@@ -441,6 +476,9 @@ class Pult:
             self.fader_belegt = fader
             for n in [n for n in self.fader_werte if n not in fader]:
                 del self.fader_werte[n]
+            for x in (self.schritte, self.gedreht):
+                for n in [n for n in x if n not in fader]:
+                    del x[n]
 
     # ------------------------------------------------------------ Geraet und Lampen
     def bild(self):
@@ -473,6 +511,20 @@ class Pult:
                     out[n] = (*out[n], max(1, self.hell * RUHE_PROZENT // 100))
         return out
 
+    def schirm(self):
+        """Die 4 Zeilen des Displays. Unbrauchbare Angaben vom Tracker duerfen das Pult nicht stoeren: dann bleibt es leer."""
+        jetzt, texte = time.monotonic(), self.screen.get("keys")
+        try:
+            out = schirm.zeilen(self.zustand, self.name, self.raum, self.raum_ok, self.laeuft, self.screen, {n: w for n, (wann, w) in self.gedreht.items() if jetzt - wann < DREHEN_S},
+                                str(texte.get(self.zuletzt) or "") if isinstance(texte, dict) else "", self.grund[0] if jetzt < self.grund[1] else "", self.stufe() == "aus", self.learn, self.deutsch, jetzt)
+            self.schirm_kaputt = False
+            return out
+        except Exception:
+            if not self.schirm_kaputt:
+                logging.exception("Display")
+            self.schirm_kaputt = True
+            return [""] * 4
+
     def _schleife(self):
         naechste = 0.0
         while not self.ende.wait(0.015):
@@ -497,6 +549,10 @@ class Pult:
                             if self.gezeichnet.get(n) != was:
                                 self.midi.lampe(n, *was)
                                 self.gezeichnet[n] = was
+                        for z, text in enumerate(self.schirm() if getattr(self.midi, "hat_schirm", False) else ()):
+                            if self.gezeichnet.get(("schirm", z)) != text:
+                                self.midi.schirm(z, text)
+                                self.gezeichnet["schirm", z] = text
             except Exception as exc:                          # z. B. mitten im Zeichnen ausgesteckt
                 logging.warning("MIDI: %s", exc)
                 with self.sperre:

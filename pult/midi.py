@@ -83,7 +83,8 @@ class Midi:
         return self._schwach[1]
 
     def ereignisse(self):
-        """Alles seit dem letzten Aufruf: [{"midi": [...]}], bei Tasten mit "key" und "down", bei Fadern mit "fader" und "value"."""
+        """Alles seit dem letzten Aufruf: [{"midi": [...]}], bei Tasten mit "key" und "down", bei Fadern mit "fader" und "value", bei endlosen
+        Drehreglern mit "fader" und "step" (Schritte, links negativ)."""
         out = []
         while self._auf_in:
             m = self._auf_in.get_message()
@@ -97,6 +98,8 @@ class Midi:
                 e.update(key=t[0], down=t[1])
             elif f is not None and len(roh) > 2:
                 e.update(fader=f, value=roh[2])
+            elif len(roh) > 2 and roh[2] and tuple(roh[:2]) in getattr(self.profil, "REGLER", {}):
+                e.update(fader=self.profil.REGLER[tuple(roh[:2])], step=roh[2] - 128 * (roh[2] > 63))
             out.append(e)
         return out
 
@@ -122,6 +125,15 @@ class Midi:
         if self._auf_out:
             for m in self.profil.lampe(taste, farbe, art, *([prozent] if hasattr(self.profil, "HELLIGKEIT") else [])):
                 self._auf_out.send_message(m)
+
+    @property
+    def hat_schirm(self):
+        """Textdisplay mit 4 Zeilen zu 68 Zeichen"""
+        return bool(getattr(self.profil, "SCHIRM", 0))
+
+    def schirm(self, zeile, text):
+        if self._auf_out:
+            self._auf_out.send_message(self.profil.schirm(zeile, text))
 
     def schliessen(self):
         try:

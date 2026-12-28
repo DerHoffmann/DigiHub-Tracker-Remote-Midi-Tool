@@ -17,6 +17,9 @@ The request also contains *(1.5.0)*:
 - `model`: name of the device profile, for example `"Akai APC mini mk2"`, empty without a device. `device` is the name of the MIDI port.
 - `faders` *(1.7.0)*: `true`, this version can send faders
 - `fields`: 80 characters, `1` if the device has this button, otherwise `0`. Only sent while a device is open.
+- `knobs` *(1.13)*: `true`, this version can send the steps of endless knobs
+- `display` *(1.13)*: `true` if the open device has a text display. Only then the tracker sends `screen`.
+- `lang` *(1.13)*: `"de"` or `"en"`, language of the button names in `screen`
 - `sys` *(1.11)*: information about the computer for the diagnosis in the tracker, read every 10 seconds. Every entry is optional and missing if it is unknown. It never contains computer names, user names, keys or serial numbers.
   - `os`: `windows mac linux raspberry`, `name`: for example `"Windows 11 Pro"` or `"Raspberry Pi 3B+ (Debian 13)"`, `board`: for example `"Raspberry Pi 3 Model B Rev 1.2"`
   - `temp`: °C, Raspberry Pi only. `uptime`: seconds since the computer started
@@ -32,6 +35,13 @@ The response may also contain *(1.5.0)*:
 - `dim_min`, `off_min`: minutes without activity until the lights are dimmed or switched off, 0 or missing = never
 - `live`: `true` = somebody is watching in the tracker, send MIDI values to `/pult/live`
 - `faders` *(1.7.0)*: list of assigned faders, for example `[0, 3]`. Empty or missing = the tool sends no faders.
+- `knobs` *(1.13)*: `true` = the tracker knows `/pult/regler`. Otherwise the tool sends no steps. Knobs are listed in `faders`.
+- `screen` *(1.13)*: content of the text display, only if the request contained `display`. Every entry is optional, the tool decides on the arrangement.
+  - `lines`: 4 texts written in the tracker, one per line, empty = automatic content. A new text wakes the desk. Faults, warnings and values of turned knobs take priority.
+  - `scene`, `zone`: names, empty if there is none. `held`: `true` if the zone is held. `left`: seconds until the schedule ends the room, or `null`
+  - `fault`, `warn`: lists of texts
+  - `faders`: `{"0": {"name": "Master", "level": 65, "max": 100}}`, `level` is 0 to 100 as in vMix or `null`
+  - `keys`: `{"0": "Start: running"}`, text of each assigned button
 - `learn`: `true` = MIDI learn is running. The tool sends no commands and discards held and waiting button presses.
 
 `lamps` has 64 or 80 characters, 80 only if the request contained `fields`. One character per button: `.` off, `d` dim (available), `b` bright (active), `h` blinking (held). If `rev` differs from the loaded one, the desk fetches the layout immediately.
@@ -62,6 +72,7 @@ Request: `{"events": [{"midi": [144, 56, 127], "key": 0, "down": true}, {"midi":
 - `midi`: the raw message, at most 3 bytes, no SysEx and no clock
 - `key`, `down`: for buttons the profile knows, even if they are not assigned or dark
 - `fader` (0 to 8 from the left), `value` (0 to 127): for faders, only the last value per request
+- `fader`, `step` *(1.13)*: for endless knobs, negative to the left
 - At most 50 events per request.
 
 Response: `{"ok": true, "live": true, "learn": false}`, applied immediately. The tool ignores errors here and never repeats a request.
@@ -75,6 +86,14 @@ Request: `{"rev": "...", "values": {"0": 90}, "reset": true}`. Response: `{"ok":
 - The tool never repeats a request. After 404 (vMix is off) or 409 (layout changed or MIDI learn) it asks for the status again first.
 - What a fader controls, its upper limit and the pick-up are handled by the tracker only. The tool never talks to vMix.
 - On a dark desk a fader works immediately and also wakes up the lights.
+
+## POST /pult/regler *(1.13)*
+
+Endless knobs only report steps, so they need no pick-up. Request: `{"rev": "...", "steps": {"0": 3, "8": -1}}`. Response: `{"ok": true}`
+
+- `steps`: sum of the steps of each assigned knob since the last request, 1 step = 1 of 100, negative to the left. At most every 100 ms.
+- The tracker adds the steps to the current volume in vMix and stops at the upper limit. If vMix is already louder than the limit, the knob only turns it down, without a jump.
+- Never repeated, errors as with `/pult/fader`.
 
 ## Dimming *(1.5.0)*
 
