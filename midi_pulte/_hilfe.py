@@ -26,6 +26,22 @@ def apc_feld(note, farbe, art, prozent=100):
     return [[0x9E if art == "blinkt" else 0x90 | kanal, note, palette(farbe)]]
 
 
+# dieselben Farbtoene als Rot, Gruen, Blau
+RGB = {"red": (255, 0, 0), "orange": (255, 84, 0), "yellow": (255, 255, 0), "green": (0, 255, 0), "cyan": (0, 169, 255), "blue": (0, 0, 255),
+       "purple": (84, 0, 255), "pink": (255, 0, 255), "white": (255, 255, 255)}
+KURVE = 2.2                                                 # Das Auge sieht halb so viel Licht nicht als halb so hell (am APC mini mk2 verglichen)
+ANTEIL = {"schwach": 0.4, "mittel": 0.55, "gedimmt": 0.33}  # so hell wirkt die Art neben einer aktiven Taste
+
+
+def rgb(farbe, art, prozent=100):
+    """Rot, Gruen, Blau (0 bis 255) in gleichmaessig wirkenden Stufen. Auch bei 10 % und weniger bleibt jede Lampe zu sehen."""
+    if art == "aus":
+        return 0, 0, 0
+    wirkt = (0.25 + 0.75 * (max(10, min(100, prozent)) - 10) / 90) * ANTEIL.get(art, 1)
+    licht = max(wirkt ** KURVE, 3 / 255)
+    return tuple(x and max(1, round(x * licht)) for x in RGB.get(farbe, RGB["white"]))
+
+
 def ton(art, prozent):
     """Fuer Geraete, die dunkler nur ueber die Palette koennen: so viele Stufen dunkler"""
     return 2 if art == "schwach" else 0 if prozent >= 50 else 1

@@ -838,10 +838,17 @@ class MidiPulte(unittest.TestCase):
                     self.gueltig(m)
 
     def test_helligkeit_je_geraet(self):
-        from midi_pulte import apc_mini_mk2 as apc, ableton_push as push
+        from midi_pulte import apc_key25_mk2 as apc, apc_mini_mk2 as mini, ableton_push as push
+        from midi_pulte._hilfe import rgb
         self.assertEqual([apc.lampe(0, "red", "hell", p)[0][0] & 15 for p in (100, 90, 75, 65, 50, 25, 10, 2)], [6, 5, 4, 3, 2, 1, 0, 0])
-        self.assertEqual((apc.lampe(0, "green", "hell"), apc.lampe(0, "green", "schwach")), ([[0x96, 56, 21]], [[0x96, 56, 23]]))
-        self.assertEqual(push.lampe(0, "green", "schwach"), [[0x90, 92, 23]])                 # derselbe dunkle Ton wie beim Akai
+        self.assertEqual((apc.lampe(0, "green", "hell"), apc.lampe(0, "green", "schwach")), ([[0x96, 32, 21]], [[0x96, 32, 23]]))
+        self.assertEqual(mini.lampe(0, "red", "hell"), [[0xF0, 0x47, 0x7F, 0x4F, 0x24, 0, 8, 56, 56, 1, 127, 0, 0, 0, 0, 0xF7]])
+        self.assertEqual(push.lampe(0, "red", "hell"), [[0xF0, 0x47, 0x7F, 0x15, 4, 0, 8, 56, 0, 15, 15, 0, 0, 0, 0, 0xF7]])
+        for art in ("hell", "schwach"):                                                      # jeder Schritt am Regler wird dunkler, nie ganz aus
+            werte = [rgb("green", art, p)[1] for p in range(100, 9, -10)]
+            self.assertEqual((werte, werte[-1] > 0), (sorted(werte, reverse=True), True))
+            self.assertGreaterEqual(len(set(werte)), 8)
+        self.assertTrue(all(rgb("blue", "hell", p)[2] >= 4 * rgb("blue", "schwach", p)[2] for p in (2, 10, 50, 100)))
         for p in PULTE:
             if hasattr(p, "HELLIGKEIT"):
                 for farbe in FARBEN:
