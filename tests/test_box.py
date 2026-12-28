@@ -152,6 +152,31 @@ class BoxTest(unittest.TestCase):
         for pw, f in (("kurz", "passwort_form"), ("x" * 64, "passwort_form"), ("schön-lang", "passwort_form"), (box.STARTPASSWORT, "passwort_start")):
             self.assertEqual(self.api("passwort", {"passwort": pw}), {"fehler": f})
 
+    def test_passwort_im_terminal(self):
+        self.einrichten()
+        self.box.ablage.setzen(land="AT")
+        rufe, fragen = [], lambda *a: mock.Mock(side_effect=a)
+
+        def lauf(*a):
+            rufe.append(a[:2] + a[-1:])
+            return 0, ""
+        for a in (("kurz",), ("mit-ümlaut-drin",), (box.STARTPASSWORT,), ("neues-passwort", "anderes-passwort")):
+            self.assertTrue(box.passwort_im_terminal(fragen(*a), lauf))
+        self.assertEqual((rufe, box.Ablage().d["passwort"]), ([], "mein-passwort"))              # nichts angefasst
+        self.neu_starten(starts=3)
+        self.assertEqual(box.passwort_im_terminal(fragen("neues-passwort", "neues-passwort"), lauf), "")
+        self.assertEqual(rufe, [("systemctl", "stop", "digihub-box"), ("nmcli", "con", box.HOTSPOT), ("systemctl", "start", "digihub-box")])
+        self.assertFalse(os.path.exists(box.STARTS_JETZT))
+        self.assertFalse(box.Netz(box.Ablage(), self.funk).rettung)
+        self.neu_starten()
+        self.assertEqual(self.box.ablage.land, "AT")                                             # alles andere bleibt
+        self.keks = ""
+        self.api("stand", status=401)
+        self.assertEqual(self.api("anmelden", {"passwort": "mein-passwort"}), {"fehler": "passwort_falsch"})
+        self.assertEqual(self.api("anmelden", {"passwort": "neues-passwort"}), {"ok": True})
+        self.assertEqual(self.api("stand")["ip"], json.loads(GUT)["ip"])
+        self.assertIn("did not start", box.passwort_im_terminal(fragen("neues-passwort", "neues-passwort"), lambda *a: (1, "")))
+
     def test_tracker(self):
         self.einrichten()
         einrichten._systemctl.assert_called_with("restart", "digihub-pult")

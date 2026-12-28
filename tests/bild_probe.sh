@@ -127,6 +127,14 @@ pruefe "Rettung: Hotspot wieder mit dem Startpasswort" bis 15 handy_an digihub-s
 rm -f "$K"
 pruefe "Rettung: neues Passwort" hat passwort ok '{"passwort": "zweites-passwort"}'
 pruefe "Rettung: Einstellungen sind noch da" hat stand '"ip": "10.77.0.1"'
+neu_im_terminal() { printf 'drittes-passwort\ndrittes-passwort\n' | im digihub-midi --reset-password | tee /dev/stderr | grep -q '^Done'; }
+pruefe "Passwort im Terminal zuruecksetzen" neu_im_terminal
+vom_lan() { curl -s -m 5 -c "$K.lan" -b "$K.lan" -H 'X-DigiHub: 1' -d "$2" "http://10.77.0.2/api/$1"; }
+anmelden() { vom_lan anmelden "{\"passwort\": \"$1\"}" | grep -q "$2"; }
+pruefe "neues Passwort gilt" bis 20 anmelden drittes-passwort ok
+pruefe "altes Passwort gilt nicht mehr" anmelden zweites-passwort passwort_falsch
+lan_stand() { vom_lan stand '{}' | grep -q '"ip": "10.77.0.1"'; }
+pruefe "Einstellungen sind nach dem Zuruecksetzen noch da" lan_stand
 log 40
 machinectl terminate probe; kill $TRACKER; sleep 3
 umount -R "$R"; losetup -d "$LOOP"

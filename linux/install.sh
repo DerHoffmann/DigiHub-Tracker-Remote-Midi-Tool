@@ -11,6 +11,7 @@
 #   sudo sh install.sh --update      download and install the latest version
 #   sudo sh install.sh --remove      remove service and program
 # Afterwards:  sudo digihub-midi     change settings, status, autostart, update
+#              sudo digihub-midi --reset-password     Raspberry Pi image: new password for the setup page and the hotspot
 set -e
 [ "$(id -u)" = 0 ] || { echo "Please run with sudo: sudo sh install.sh"; exit 1; }
 NAME=DigiHub-Tracker-Remote-Midi-Tool
@@ -32,6 +33,9 @@ case "$1" in
         systemctl daemon-reload
         echo "Removed. Address and key are still in $DATEN."
         exit 0;;
+    --reset-password)
+        [ -x "$ZIEL/digihub-pult" ] || { echo "The program is not installed."; exit 1; }
+        exec "$ZIEL/digihub-pult" --reset-password;;
     --setup|--update|--menu) MODUS="$1";;
     "") ;;
     -*) echo "Unknown option: $1"; exit 1;;

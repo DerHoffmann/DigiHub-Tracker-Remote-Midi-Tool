@@ -60,6 +60,37 @@ def eingerichtet():
     return bool(c["ip"] and c["schluessel"])
 
 
+def passwort_pruefen(neu):
+    if not 8 <= len(neu) <= 63 or not all(32 <= ord(c) < 127 for c in neu):          # gilt auch fuer den Hotspot (WPA2)
+        raise Fehler("passwort_form")
+    if neu == STARTPASSWORT:
+        raise Fehler("passwort_start")
+
+
+def passwort_im_terminal(fragen, lauf=ausfuehren):
+    """sudo digihub-midi --reset-password: neues Passwort fuer Seite und Hotspot. Es wird gleich gesetzt statt nur geloescht,
+    sonst koennte bis dahin jeder im Netz eines waehlen. -> Fehlertext oder """""
+    neu = fragen("New password for the setup page and the hotspot (8 to 63 characters, not shown while typing): ")
+    try:
+        passwort_pruefen(neu)
+    except Fehler as exc:
+        return "Please choose a password other than the start password." if str(exc) == "passwort_start" else "Please use 8 to 63 plain characters, no umlauts."
+    if fragen("Repeat: ") != neu:
+        return "The passwords are different."
+    # erst anhalten: die laufende Weboberflaeche hat das alte Passwort noch im Speicher und koennte es zurueckschreiben
+    lauf("systemctl", "stop", "digihub-box")
+    try:
+        Ablage().setzen(passwort=neu)
+        lauf("nmcli", "con", "down", HOTSPOT)              # laeuft er gerade, dann noch mit dem alten Passwort
+        if os.path.exists(STARTS_JETZT):
+            os.remove(STARTS_JETZT)                        # sonst gaelte nach drei kurzen Starts weiter das Startpasswort
+    except OSError as exc:
+        return f"The password could not be saved ({exc})."
+    finally:
+        code = lauf("systemctl", "start", "digihub-box")[0]
+    return "The password is saved, but the setup page did not start. Please restart the Raspberry Pi." if code else ""
+
+
 # ---------------------------------------------------------------- Einstellungen der Box
 class Ablage:
     """Passwort und Land. Das Passwort steht im Klartext in einer Datei nur fuer root, denn der Hotspot (WPA2) braucht es so."""
@@ -370,10 +401,7 @@ class Box:
         return self.neue_sitzung()
 
     def passwort(self, neu):
-        if not 8 <= len(neu) <= 63 or not all(32 <= ord(c) < 127 for c in neu):      # gilt auch fuer den Hotspot (WPA2)
-            raise Fehler("passwort_form")
-        if neu == STARTPASSWORT:
-            raise Fehler("passwort_start")
+        passwort_pruefen(neu)
         self.ablage.setzen(passwort=neu)
         self.netz.rettung_ende()
         with self.sperre:

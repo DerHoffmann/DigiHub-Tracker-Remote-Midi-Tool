@@ -47,6 +47,7 @@ def main():
     p.add_argument("--after-update", dest="nach_update", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--setup", action="store_true", help="Linux: set up step by step in the terminal")
     p.add_argument("--box", action="store_true", help=argparse.SUPPRESS)          # Weboberflaeche im Raspberry-Pi-Image
+    p.add_argument("--reset-password", dest="neues_passwort", action="store_true", help="Raspberry Pi image: new password for the setup page and the hotspot")
     p.add_argument("--menu", action="store_true", help="Linux: change settings, status, autostart")
     a = p.parse_args()
     if a.setup or a.menu:
@@ -54,6 +55,19 @@ def main():
             sys.exit("Only for Linux. Please use the window.")
         from pult import einrichten
         sys.exit(einrichten.starten(lambda: midi_oeffnen().geraete(), menue=a.menu))
+    if a.neues_passwort:
+        if FENSTER or not os.path.isdir("/usr/local/lib/digihub-box"):
+            sys.exit("Only for the Raspberry Pi image. There is no password elsewhere.")
+        import getpass
+        from pult import box
+        try:
+            fehler = box.passwort_im_terminal(getpass.getpass)
+        except (EOFError, KeyboardInterrupt):
+            fehler = "Cancelled."
+        if fehler:
+            sys.exit(fehler + " Nothing was changed." if "saved" not in fehler else fehler)
+        print("Done. The new password applies to the setup page and the hotspot, all other settings are kept.")
+        return
     if a.box:
         if FENSTER:
             sys.exit("Only for the Raspberry Pi image.")
