@@ -12,8 +12,8 @@ import time
 import rtmidi
 from AppKit import NSRunningApplication
 
+from test_pult import Tracker, bis                         # zuerst: setzt den Suchpfad
 from midi_pulte import apc_mini_mk2 as profil
-from test_pult import Tracker, bis
 from pult import mac
 
 APP, ZIEL = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
