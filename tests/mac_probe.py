@@ -12,6 +12,7 @@ import time
 import rtmidi
 from AppKit import NSRunningApplication
 
+from midi_pulte import apc_mini_mk2 as profil
 from test_pult import Tracker, bis
 from pult import mac
 
@@ -19,6 +20,7 @@ APP, ZIEL = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 EXE = os.path.join(APP, "Contents", "MacOS", os.path.basename(APP)[:-4])
 ORDNER = os.path.expanduser("~/Library/Application Support/DigiHub-Tracker-Remote-Midi-Tool")
 NAME = "APC mini mk2 Control"
+AUS, GRUEN, ROT = (profil.lampe(*x)[0][9:-1] for x in ((0, "green", "aus"), (0, "green", "schwach"), (1, "red", "hell")))      # Farbwerte aus dem SysEx
 schlecht = []
 
 
@@ -35,9 +37,15 @@ def bild(name):
 class Geraet:
     def __init__(self):
         self.sendet, self.hoert, self.led = rtmidi.MidiOut(), rtmidi.MidiIn(), {}
-        self.hoert.set_callback(lambda m, _: self.led.__setitem__(m[0][1], (m[0][0] & 15, m[0][2])))
+        self.hoert.ignore_types(sysex=False)
+        self.hoert.set_callback(self.lampe)
         self.sendet.open_virtual_port(NAME)
         self.hoert.open_virtual_port(NAME)
+
+    def lampe(self, ereignis, _):
+        m = list(ereignis[0])
+        if m[:5] == [0xF0, 0x47, 0x7F, 0x4F, 0x24]:
+            self.led[m[7]] = m[9:-1]
 
     def druecken(self, note):
         self.sendet.send_message([0x90, note, 127])
@@ -72,8 +80,8 @@ try:
     subprocess.run(["open", APP], check=True, timeout=60)
     pruefe("verbunden, Schluessel aus dem Schluesselbund", bis(lambda: t.gemeldet, 60))
     pruefe("Pult erkannt", bis(lambda: t.gemeldet.get("device") == NAME, 10))
-    # Lampentest abwarten: Start gruen und schwach (Kanal 1), Stopp rot und hell (Kanal 6)
-    pruefe("Lampen", bis(lambda: geraet.led.get(56) == (1, 21) and geraet.led.get(57) == (6, 5), 10))
+    # Lampentest abwarten: Start gruen und schwach, Stopp rot und hell
+    pruefe("Lampen", bis(lambda: geraet.led.get(56) == GRUEN and geraet.led.get(57) == ROT, 10))
     geraet.druecken(56)
     pruefe("Taste kommt an", bis(lambda: t.befehle == [(0, "a", False)], 5))
     time.sleep(3)
@@ -83,7 +91,7 @@ try:
     pruefe("Ausstecken bemerkt", bis(lambda: t.gemeldet.get("device") == "", 10))
     geraet = Geraet()
     pruefe("Einstecken bemerkt", bis(lambda: t.gemeldet.get("device") == NAME, 10))
-    pruefe("Lampen nach dem Einstecken", bis(lambda: geraet.led.get(57) == (6, 5), 10))
+    pruefe("Lampen nach dem Einstecken", bis(lambda: geraet.led.get(57) == ROT, 10))
 
     r = subprocess.run([EXE], timeout=60, check=False)
     pruefe("zweiter Start beendet sich", r.returncode == 0 and len(prozesse()) == 1)
@@ -92,7 +100,7 @@ try:
 
     pruefe("beenden angenommen", bool(laeuft()) and laeuft()[0].terminate())
     pruefe("beendet", bis(lambda: not prozesse(), 20))
-    pruefe("Lampen aus", bis(lambda: geraet.led.get(56, (0, 1))[1] == 0 and geraet.led.get(57, (0, 1))[1] == 0, 3))
+    pruefe("Lampen aus", bis(lambda: geraet.led.get(56) == AUS and geraet.led.get(57) == AUS, 3))
 
     # wie beim Anmelden: minimiert, der zweite Start holt es hervor
     for p in prozesse():                                     # haengt es, soll der naechste Teil trotzdem echt sein
@@ -112,7 +120,7 @@ try:
     print("Schliessen:", r.stdout, r.stderr)
     try:
         pruefe("Schliessen beendet das Programm", starter.wait(20) == 0)
-        pruefe("Lampen aus (2)", bis(lambda: geraet.led.get(57, (0, 1))[1] == 0, 3))
+        pruefe("Lampen aus (2)", bis(lambda: geraet.led.get(57) == AUS, 3))
     except subprocess.TimeoutExpired:
         pruefe("Schliessen beendet das Programm", False)
         starter.kill()
