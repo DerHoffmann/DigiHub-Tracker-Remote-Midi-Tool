@@ -844,6 +844,11 @@ class MidiPulte(unittest.TestCase):
         self.assertEqual((apc.lampe(0, "green", "hell"), apc.lampe(0, "green", "schwach")), ([[0x96, 32, 21]], [[0x96, 32, 23]]))
         self.assertEqual(mini.lampe(0, "red", "hell"), [[0xF0, 0x47, 0x7F, 0x4F, 0x24, 0, 8, 56, 56, 1, 127, 0, 0, 0, 0, 0xF7]])
         self.assertEqual(push.lampe(0, "red", "hell"), [[0xF0, 0x47, 0x7F, 0x15, 4, 0, 8, 56, 0, 15, 15, 0, 0, 0, 0, 0xF7]])
+        gruen = lambda art, p: push.lampe(0, "green", art, p)[0][11] * 16 + push.lampe(0, "green", art, p)[0][12]
+        for art in ("hell", "schwach"):                                                      # am Push ist 10 % so hell wie sonst 35 %, 100 % bleibt
+            self.assertEqual([gruen(art, p) for p in (1, 10, 100)], [rgb("green", art, p)[1] for p in (35, 35, 100)])
+            werte = [gruen(art, p) for p in range(100, 9, -10)]
+            self.assertEqual(werte, sorted(set(werte), reverse=True))
         for art in ("hell", "schwach"):                                                      # jeder Schritt am Regler wird dunkler, nie ganz aus
             werte = [rgb("green", art, p)[1] for p in range(100, 9, -10)]
             self.assertEqual((werte, werte[-1] > 0), (sorted(werte, reverse=True), True))

@@ -10,6 +10,7 @@ from midi_pulte._hilfe import rgb, suche, zweiter_anschluss
 NAME = "Ableton Push (1)"
 NOTE = [36 + (7 - r) * 8 + s for r in range(8) for s in range(8)]
 HELLIGKEIT = "fine"
+DUNKELSTE = 35                     # darunter ist am Geraet nichts mehr zu erkennen: 10 % am Regler sieht so aus wie sonst 35 %
 SELBST_BLINKEN = True              # das Blinken des Geraets kennt nur die Palette
 TASTEN = {(0x90, note): n for n, note in enumerate(NOTE)}
 START = [[0xF0, 0x47, 0x7F, 0x15, 0x62, 0x00, 0x01, 0x01, 0xF7]]      # User-Modus, geht ohne Ableton Live
@@ -33,5 +34,5 @@ def taste(nachricht):
 def lampe(n, farbe, art, prozent=100):
     if n >= len(NOTE):
         return []
-    farben = [w for x in rgb(farbe, art, prozent) for w in (x >> 4, x & 15)]
+    farben = [w for x in rgb(farbe, art, DUNKELSTE + (max(10, min(100, prozent)) - 10) * (100 - DUNKELSTE) / 90) for w in (x >> 4, x & 15)]
     return [[0xF0, 0x47, 0x7F, 0x15, 0x04, 0x00, 0x08, NOTE[n] - 36, 0x00, *farben, 0xF7]]
