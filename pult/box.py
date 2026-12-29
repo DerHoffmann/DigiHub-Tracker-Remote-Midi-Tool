@@ -4,6 +4,7 @@ Laeuft als root neben dem eigentlichen Dienst (digihub-pult) und spricht mit dem
 wenn noch nichts eingerichtet ist, wenn es kein Netz gibt oder wenn der Pi dreimal kurz hintereinander neu gestartet wurde.
 Im dritten Fall (Rettung) gilt am Hotspot wieder das Startpasswort, und es laesst sich ein neues Passwort setzen."""
 
+import glob
 import hmac
 import http.server
 import ipaddress
@@ -18,13 +19,14 @@ import threading
 import time
 import urllib.request
 
-from pult import PULT_VERSION, anzeige, einrichten, konfig, update
+from pult import PULT_VERSION, ansicht, anzeige, einrichten, konfig, update
 
 ORDNER = os.environ.get("DIGIHUB_BOX_ORDNER", "/var/lib/digihub-box")
 STARTS = os.path.join(ORDNER, "starts")                    # zaehlt linux/box/starts.sh ganz frueh beim Hochfahren
 STARTS_JETZT = os.environ.get("DIGIHUB_BOX_STARTS", "/run/digihub-starts")
 STAND = os.environ.get("DIGIHUB_BOX_STAND", "/run/digihub-pult/stand.json")
 UPDATE_LOG = "/run/digihub-update.log"
+SCHIRM, SCHIRM_EINBAU = "digihub-schirm", "digihub-schirm-einbau"
 STARTPASSWORT = "digihub-setup"
 HOTSPOT_IP, HOTSPOT_NETZ = "10.42.0.1", ipaddress.ip_network("10.42.0.0/24")
 HOTSPOT, WLAN, WLAN_NEU = "digihub-hotspot", "digihub-wlan", "digihub-wlan-neu"
@@ -412,7 +414,7 @@ class Box:
     def stand(self):
         c, pult = konfig.laden(), pult_stand()
         return {"version": PULT_VERSION, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult, "profil": c["profil"], "titel": konfig.titel(),
-                "netz": self.netz.stand(), "laender": LAENDER, "adresse": ADRESSE, "update": aktiv("digihub-update"), "display": self.ablage.display}
+                "netz": self.netz.stand(), "laender": LAENDER, "adresse": ADRESSE, "update": aktiv("digihub-update"), "display": self.ablage.display, "schirm": self.schirm_stand()}
 
     def tracker(self, d):
         alt = konfig.laden()
@@ -465,6 +467,43 @@ class Box:
             raise Fehler("speichern")
         self.ablage.setzen(display=d["typ"])
 
+    def schirm_stand(self):
+        a = konfig.ansicht()
+        d = {"an": a["an"], "bedienen": a["bedienen"], "hat_pin": bool(konfig.pin()), "zustand": "", "raum": ""}
+        if not a["an"]:
+            return d
+        if not schirm_da():
+            return {**d, "zustand": "einbau" if aktiv(SCHIRM_EINBAU) else "einbau_fehlt"}
+        s = stand_lesen(ansicht.STAND)
+        return {**d, "zustand": str(s.get("zustand") or "start"), "raum": str(s.get("raum") or "")}
+
+    def schirm(self, d):
+        """Raum-Ansicht am HDMI-Anschluss. Was fehlt, bleibt, wie es ist"""
+        an = d.get("an", konfig.ansicht()["an"]) is True
+        if d.get("pin"):
+            try:
+                konfig.pin_speichern(d["pin"])
+            except ValueError as exc:
+                raise Fehler(str(exc)) from None
+        if an and not konfig.pin():
+            raise Fehler("pin_fehlt")
+        neu = {"an": an, **({"bedienen": d["bedienen"] is True} if "bedienen" in d else {})}
+        einrichten.ansicht_setzen(**neu)
+        if "an" not in d:
+            return
+        if not an:
+            ausfuehren("systemctl", "disable", "--now", SCHIRM)
+        zone = ZEITZONEN.get(self.ablage.land)
+        if an and zone:                                    # die Seite zeigt eine Uhr, das Image steht auf London
+            ausfuehren("timedatectl", "set-timezone", "Europe/" + zone)
+        if an and schirm_da():
+            code, text = ausfuehren("systemctl", "enable", "--now", SCHIRM)
+            if code:
+                logging.warning("Screen: %s", text)
+                raise Fehler("speichern")
+        elif an and not aktiv(SCHIRM_EINBAU):
+            ausfuehren("systemd-run", f"--unit={SCHIRM_EINBAU}", "--collect", "sh", "/usr/local/lib/digihub-box/schirm.sh", "--start")
+
     def anzeige(self):
         """Fuer das Display. Das Startpasswort nur, solange der Hotspot es wirklich benutzt"""
         return self.netz.stand(), pult_stand(), (konfig.sprache() or self.ablage.d.get("sprache", "de")) == "de", STARTPASSWORT if self.netz.hotspot_start else ""
@@ -499,9 +538,22 @@ class Box:
             raise Fehler("update")
 
 
+ZEITZONEN = {"DE": "Berlin", "AT": "Vienna", "CH": "Zurich", "BE": "Brussels", "CZ": "Prague", "DK": "Copenhagen", "ES": "Madrid", "FR": "Paris", "GB": "London",
+             "IT": "Rome", "LU": "Luxembourg", "NL": "Amsterdam", "PL": "Warsaw", "SE": "Stockholm"}
+
+
+def schirm_da():
+    """Sind die Pakete fuer die Raum-Ansicht da? In aelteren Images fehlen sie"""
+    return os.path.exists("/usr/bin/cage") and bool(glob.glob("/usr/lib/*/girepository-1.0/WebKit2-4.1.typelib"))
+
+
 def pult_stand():
+    return stand_lesen(STAND)
+
+
+def stand_lesen(datei):
     try:
-        with open(STAND, encoding="utf-8") as f:
+        with open(datei, encoding="utf-8") as f:
             d = json.load(f)
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
@@ -608,7 +660,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             return self.json({"version": box.update_suchen()})
         if was == "/api/suchen":
             return self.json({"netze": box.netz.suchen()})
-        if was in ("/api/tracker", "/api/profil", "/api/wlan", "/api/display", "/api/sprache"):
+        if was in ("/api/tracker", "/api/profil", "/api/wlan", "/api/display", "/api/sprache", "/api/schirm"):
             getattr(box, was[5:])(d)
         elif was in ("/api/neustart", "/api/fertig", "/api/update"):
             getattr(box, was[5:])()

@@ -147,6 +147,11 @@ def sprache_setzen(**neu):
     _dem_dienst_geben()
 
 
+def ansicht_setzen(**neu):
+    konfig.ansicht_setzen(**neu)
+    _dem_dienst_geben()                                             # auch die PIN, die liegt in den Einstellungen
+
+
 def _dem_dienst_geben():
     if hasattr(os, "geteuid") and os.geteuid() == 0:                # der Dienst laeuft nicht als root
         try:

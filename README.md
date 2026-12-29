@@ -44,6 +44,13 @@ Run `DigiHub-Tracker-Remote-Midi-Tool_Setup_<version>.exe` (no administrator rig
 - **Reload layout** fetches the layout again and sets all lights again. You don't need it after a change in the tracker, changes arrive on their own within about a second.
 - **Reset USB** restarts the MIDI desk, like unplugging it and plugging it in again. Windows asks for administrator rights.
 
+**Room on a screen** *(1.15)*: shows the tracker's tablet page of the room in full screen, with live picture and status, for example on a monitor in the room. Open **Room on a screen** in the window, enter the **PIN of the room operator** (set for the room in the tracker) and press **Show room**.
+
+- The screen signs in by itself, also after a restart of the tracker or the PC, and always shows the room of the selected profile. The web interface of the tracker has to be turned on.
+- It is for viewing only. For touch screens, turn on **Allow operating**.
+- With several monitors it uses the second one unless you choose another. Esc closes the view.
+- The PIN for technicians is not accepted, because everybody at the screen would then have full access. A rejected PIN is never tried again by itself, because the tracker locks sign-in for everyone after three wrong ones. The PIN is stored encrypted, one for each profile.
+
 **Updates:** the program asks GitHub for the latest release after starting and then every 6 hours. If there is a new version, Windows shows a notification and the window offers a button to update. Nothing is installed without pressing it, because the desk is disconnected for a few seconds. The download is verified with the checksum from GitHub. Versions before 1.6.0 have to be updated once with the setup. On Linux, update with `sudo digihub-midi`.
 
 The program runs only once. Starting it a second time shows the existing window and says that it is already running.
@@ -82,6 +89,7 @@ Afterwards the page is at `http://digihub-midi.local` in the same network. With 
 - **Password forgotten:** with a keyboard and screen, or over SSH if you turned it on, run `sudo digihub-midi --reset-password` and choose a new one. It applies to the page and the hotspot, all settings are kept *(1.11.2)*.
 - **Without a terminal:** unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password `digihub-setup` and lets you choose a new password. Your settings are kept.
 - **Small display (optional):** an I²C OLED with 128×64 pixels, SSD1306 (0.96″) or SH1106 (1.3″), is found automatically and shows the connection, room, desk and IP address, or the hotspot and its start password. Wiring: VCC to pin 1 (3.3 V), SDA to pin 3, SCL to pin 5, GND to pin 6, with the power off. It dims after 3 minutes with a good connection and gets bright again when something changes. If the picture is shifted, choose the type on the page.
+- **Monitor on the HDMI output** *(1.15)*: under **Room on the HDMI output** on the page, enter the PIN of the room operator and press **Show room**. The room then appears in full screen, also after every start, without mouse or keyboard. For touch screens there is **Allow operating**. Devices set up with an older image load the missing part from the internet when you turn it on for the first time. Not confirmed on a real Raspberry Pi yet. A Pi 4 or 5 is recommended, a Zero 2 W is probably too slow. The login stays on screen 1 (Ctrl+Alt+F1).
 - The hotspot only leads to this page, not into your LAN. The page is not encrypted (HTTP), so use it in your own network only.
 - With a keyboard and screen you can log in as `digihub`, password `digihub-setup`. It is the same on every device, so change it with `passwd` before you turn on SSH. SSH is off. Updates of this program are on the page, the operating system does not update itself.
 

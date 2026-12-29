@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -16,6 +17,9 @@ from pult import ansicht, konfig  # noqa: E402
 class Web(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
+    def date_time_string(self, timestamp=None):
+        return super().date_time_string(time.time() + self.server.uhr)
 
     def antwort(self, status, d):
         roh = d if isinstance(d, bytes) else json.dumps(d).encode()
@@ -49,6 +53,7 @@ class Web(http.server.BaseHTTPRequestHandler):
 
 def tracker():
     t = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Web)
+    t.uhr = 0
     t.status, t.seite, t.gesperrt = 200, b"<html><title>DigiHub Tracker</title>", False
     t.rollen, t.sitzungen, t.pins = {"4711": ("room", "Saal"), "4712": ("room", "Große Aula"), "900001": ("tech", ""), "900002": ("op", "")}, set(), []
     threading.Thread(target=t.serve_forever, daemon=True).start()
@@ -163,6 +168,15 @@ class AnsichtTest(unittest.TestCase):
         self.schritte(0)
         self.f.esc = True
         self.assertTrue(self.a.schritt(1))
+
+    def test_uhr_geht_nach_dem_tracker(self):
+        """Ein Raspberry Pi ohne Internet hat nach dem Einstecken eine alte Uhrzeit"""
+        self.schritte(0, 1, 2)
+        self.assertIn("__dhUhr = 0;", self.f.codes[-1])
+        self.t.uhr = 7200
+        self.schritte(10, 11)
+        self.assertAlmostEqual(self.a._uhr, 7_200_000, delta=2000)
+        self.assertIn(f"__dhUhr = {self.a._uhr};", self.f.codes[-1])
 
     def test_api_auf_eigenem_port(self):
         """Weboberflaeche und API laufen getrennt: die PIN geht an die Weboberflaeche"""

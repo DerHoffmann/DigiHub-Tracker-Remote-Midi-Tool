@@ -17,7 +17,8 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#06202E} button:d
 .profile{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0A0F17;border:1px solid var(--line)}
 .profile button{margin:0;min-height:52px;padding:6px 10px;border-color:transparent;background:none;color:var(--mut);line-height:1.3} .profile small{display:block;font-size:13px;font-weight:400;overflow-wrap:anywhere}
 .profile button[aria-pressed=true]{background:#22303F;border-color:var(--acc);color:var(--txt)}
-details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);font-size:15px} .fuss{margin-top:16px;text-align:center;font-size:13px}
+details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);font-size:15px} .ja{display:flex;gap:10px;align-items:center;color:inherit} .ja input{width:20px;height:20px;min-height:0;margin:0;flex:none}
+.fuss{margin-top:16px;text-align:center;font-size:13px}
 </style></head><body>
 <h1>DigiHub Midi</h1>
 <section id="login" hidden><h2 id="lt"></h2><p id="lh"></p>
@@ -41,6 +42,11 @@ details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);f
     <label><span data-t="key"></span><input id="key" type="password" autocomplete="off"></label>
     <label><span data-t="pult"></span><select id="midi"></select></label><button class="pri" data-t="speichern"></button></form></details>
   <div class="msg" id="tm" role="alert"></div></section>
+<section><h2 data-t="r_titel"></h2><p data-t="r_hilfe"></p>
+  <div class="zeile"><span data-t="status"></span><b id="r_s"></b></div>
+  <form id="rf"><label><span data-t="r_pin"></span><input id="rp" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></label>
+  <label class="ja"><input id="rb" type="checkbox"><span data-t="r_bed"></span></label><button class="pri" id="ran"></button></form>
+  <div class="msg" id="rm" role="alert"></div></section>
 <section id="wl"><h2 data-t="wlan"></h2><p id="w_hilfe"></p><form id="wf">
   <label><span data-t="w_netz"></span><select id="netz"></select></label>
   <label id="ssidz" hidden><span data-t="w_name"></span><input id="ssid" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></label>
@@ -66,7 +72,10 @@ const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort",
   hs_aus: "Fertig, Hotspot ausschalten", hs_l: "Der Hotspot geht aus. Ab jetzt im LAN: ", nein: "nicht verbunden", kein: "keins eingesteckt", belegt: "belegt", gut: "Gespeichert, das Pult verbindet sich.", pw_ok: "Passwort geändert. Es gilt ab dem nächsten Start auch für den Hotspot.",
   z_verbunden: "Verbunden, Raum #", p1: "Profil 1", p2: "Profil 2", p_leer: "leer", z_getrennt: "Nicht verbunden, der Tracker antwortet nicht", z_abgelehnt: "Nicht verbunden, Schlüssel abgelehnt oder Pult gesperrt", z_start: "Verbinde …", z_leer: "Nicht verbunden, Profil noch nicht eingerichtet", z_: "Dienst startet …", weg_seite: "Keine Verbindung zum Gerät. Bist du im richtigen WLAN?",
   e_passwort_falsch: "Das Passwort stimmt nicht.", e_warten: "Zu viele Versuche. Bitte 30 Sekunden warten.", e_passwort_form: "Bitte 8 bis 63 Zeichen, ohne Umlaute.", e_passwort_start: "Bitte ein anderes Passwort als das Startpasswort wählen.", e_pw2: "Die Passwörter sind verschieden.", e_datei: "Das ist keine gültige pult.json aus dem Tracker.", e_ip: "Bitte die IP-Adresse eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Das konnte nicht gespeichert werden.",
-  e_ssid: "Bitte den Namen des WLANs eintragen.", e_wlan_art: "Diese Art von WLAN geht hier nicht. Bitte ein WLAN mit normalem Passwort nehmen.", e_wlan_passwort: "Das WLAN-Passwort hat mindestens 8 Zeichen.", e_taetig: "Es läuft schon ein Versuch.", e_kein_lan: "Ohne LAN-Kabel wäre das Gerät dann nicht mehr erreichbar.", e_github: "GitHub antwortet nicht. Hat das Gerät Internet?", e_update: "Das Update konnte nicht gestartet werden."};
+  e_ssid: "Bitte den Namen des WLANs eintragen.", e_wlan_art: "Diese Art von WLAN geht hier nicht. Bitte ein WLAN mit normalem Passwort nehmen.", e_wlan_passwort: "Das WLAN-Passwort hat mindestens 8 Zeichen.", e_taetig: "Es läuft schon ein Versuch.", e_kein_lan: "Ohne LAN-Kabel wäre das Gerät dann nicht mehr erreichbar.", e_github: "GitHub antwortet nicht. Hat das Gerät Internet?", e_update: "Das Update konnte nicht gestartet werden.",
+  r_titel: "Raum am HDMI-Anschluss", r_hilfe: "Zeigt den Raum im Vollbild auf einem Monitor am Gerät, mit Live-Bild und Status. Maus und Tastatur braucht es dafür nicht.", r_pin: "PIN für den Raum-Bediener (im Tracker beim Raum)", r_bed: "Bedienen erlauben (für Touchscreens)", r_an: "Raum anzeigen", r_aus: "Ansicht ausschalten",
+  rz_: "aus", rz_laeuft: "läuft, Raum #", rz_start: "startet …", rz_einbau: "wird eingerichtet, das dauert einige Minuten …", rz_einbau_fehlt: "Der Zusatz fehlt noch. Verbinde das Gerät mit dem Internet und schalte die Ansicht aus und wieder ein.", rz_getrennt: "keine Verbindung zum Tracker", rz_leer: "Verbindung zum Tracker fehlt", rz_pin_fehlt: "PIN fehlt", rz_pin_falsch: "Der Tracker lehnt die PIN ab", rz_pin_rolle: "Das ist nicht die PIN für den Raum-Bediener", rz_gesperrt: "Zu viele falsche PINs im Tracker, geht gleich weiter", rz_web_aus: "Die Weboberfläche im Tracker ist aus",
+  e_pin: "Die PIN hat 4 bis 12 Ziffern.", e_pin_fehlt: "Bitte zuerst die PIN für den Raum-Bediener eintragen."};
 const EN = {pw: "Password", pw2: "Repeat password", pw_n: "New password", pw_neu: "Change password", l_an: "Sign in", l_neu: "Choose a password", l_neu2: "At least 8 characters, plain letters, digits and symbols. It protects this page and the hotspot.", l_an2: "Forgotten? Unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password.",
   status: "Status", tracker: "Tracker", pult: "MIDI desk", wlan: "Wi-Fi", t_titel: "Connection to the tracker", t_hilfe: "In the tracker under Remote MIDI: take a photo of the code or import the file pult.json. Both contain address and key.", scan: "Scan code", scan_l: "Reading the code …", e_qr: "No code found. Move closer, hold the phone straight and avoid reflections.", e_qr_web: "This is the code for the tracker's web page. Use the one under Remote MIDI.", e_qr_fremd: "This code is not for the MIDI desk. Use the one in the tracker under Remote MIDI.", t_hot: "The camera or file picker does not open? Then open http://10.42.0.1 in your normal browser, for example Safari.", imp: "Import pult.json", hand: "Enter by hand", ip: "Tracker IP address", key: "Key", speichern: "Save", key_da: "saved, type to replace", auto: "Detect automatically", nicht: "not supported", weg: "not plugged in",
   w_netz: "Network", w_name: "Wi-Fi name", w_pw: "Wi-Fi password", land: "Country", w_such: "Search again", verb: "Connect", w_anderes: "Other network …", w_keine: "No Wi-Fi found", w_hot: "Do this last: connecting turns the hotspot off. Then join the same Wi-Fi with your phone and open ", w_hot2: ". If it fails, the hotspot comes back after about a minute.", w_lauf: "Connecting to “#” …", w_fehl: "Could not connect to “#”. Is the password correct?", w_firma: "not possible here",
@@ -74,7 +83,10 @@ const EN = {pw: "Password", pw2: "Repeat password", pw_n: "New password", pw_neu
   hs_aus: "Done, turn the hotspot off", hs_l: "The hotspot is turning off. From now on in the LAN: ", nein: "not connected", kein: "none plugged in", belegt: "busy", gut: "Saved, the desk is connecting.", pw_ok: "Password changed. The hotspot uses it from its next start.",
   z_verbunden: "Connected, room #", p1: "Profile 1", p2: "Profile 2", p_leer: "empty", z_getrennt: "Not connected, the tracker does not answer", z_abgelehnt: "Not connected, key rejected or desk blocked", z_start: "Connecting …", z_leer: "Not connected, profile not set up yet", z_: "Service is starting …", weg_seite: "No connection to the device. Are you in the right Wi-Fi?",
   e_passwort_falsch: "Wrong password.", e_warten: "Too many attempts. Please wait 30 seconds.", e_passwort_form: "Please use 8 to 63 plain characters.", e_passwort_start: "Please choose a password other than the start password.", e_pw2: "The passwords are different.", e_datei: "This is not a valid pult.json from the tracker.", e_ip: "Please enter the IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "This could not be saved.",
-  e_ssid: "Please enter the Wi-Fi name.", e_wlan_art: "This kind of Wi-Fi does not work here. Please use one with a normal password.", e_wlan_passwort: "The Wi-Fi password has at least 8 characters.", e_taetig: "An attempt is already running.", e_kein_lan: "Without a LAN cable the device could no longer be reached.", e_github: "GitHub does not answer. Does the device have internet?", e_update: "The update could not be started."};
+  e_ssid: "Please enter the Wi-Fi name.", e_wlan_art: "This kind of Wi-Fi does not work here. Please use one with a normal password.", e_wlan_passwort: "The Wi-Fi password has at least 8 characters.", e_taetig: "An attempt is already running.", e_kein_lan: "Without a LAN cable the device could no longer be reached.", e_github: "GitHub does not answer. Does the device have internet?", e_update: "The update could not be started.",
+  r_titel: "Room on the HDMI output", r_hilfe: "Shows the room in full screen on a monitor at the device, with live picture and status. No mouse or keyboard needed.", r_pin: "PIN of the room operator (set for the room in the tracker)", r_bed: "Allow operating (for touch screens)", r_an: "Show room", r_aus: "Turn view off",
+  rz_: "off", rz_laeuft: "running, room #", rz_start: "starting …", rz_einbau: "being set up, this takes a few minutes …", rz_einbau_fehlt: "The add-on is still missing. Connect the device to the internet, then turn the view off and on again.", rz_getrennt: "no connection to the tracker", rz_leer: "connection to the tracker is missing", rz_pin_fehlt: "PIN missing", rz_pin_falsch: "The tracker rejects the PIN", rz_pin_rolle: "This is not the PIN of the room operator", rz_gesperrt: "Too many wrong PINs in the tracker, continues shortly", rz_web_aus: "The web interface in the tracker is off",
+  e_pin: "The PIN has 4 to 12 digits.", e_pin_fehlt: "Please enter the PIN of the room operator first."};
 const BROWSER = navigator.language.toLowerCase().startsWith("de") ? "de" : "en";
 let T = EN;
 function beschriften(wahl) {
@@ -126,7 +138,12 @@ function zeigen(s) {
   if ((nk !== netze || !$("netz").options.length) && document.activeElement !== $("netz")) { const alt = $("netz").value; netze = nk;
     auswahl($("netz"), [...n.netze.map(x => ["=" + x.ssid, `${x.ssid} (${["firma", "alt"].includes(x.art) ? T.w_firma : x.signal + " %"})`, ["firma", "alt"].includes(x.art)]), ["*", T.w_anderes]], alt); netzArt(); }
   if (!gefuellt) { gefuellt = true; $("ip").value = s.ip; $("port").value = s.port; auswahl($("disp"), [["auto", T.d_auto], ["ssd1306", "SSD1306 (0.96″)"], ["sh1106", "SH1106 (1.3″)"], ["aus", T.d_aus]], s.display); auswahl($("land"), s.laender.map(x => [x, new Intl.DisplayNames([document.documentElement.lang], {type: "region"}).of(x)]), n.land); }
-  $("key").placeholder = s.hat_schluessel ? T.key_da : "";
+  $("key").placeholder = s.hat_schluessel ? T.key_da : ""; schirmZeigen(s.schirm);
+}
+let raumAn = false;
+function schirmZeigen(r) {
+  raumAn = r.an; $("r_s").textContent = (T["rz_" + r.zustand] || r.zustand).replace("#", r.raum); $("r_s").style.color = r.zustand === "laeuft" ? "var(--ok)" : ["", "start", "einbau"].includes(r.zustand) ? "" : "var(--bad)";
+  $("ran").textContent = r.an ? T.r_aus : T.r_an; $("rp").placeholder = r.hat_pin ? T.key_da : ""; if (document.activeElement !== $("rb")) $("rb").checked = r.bedienen;
 }
 async function stand(nr) {
   if (nr !== lauf) return;
@@ -165,6 +182,10 @@ $("foto").onchange = async () => { const f = $("foto").files[0]; $("foto").value
 $("datei").onchange = async () => { const f = $("datei").files[0]; $("datei").value = ""; if (!f) return; if (f.size > 20000) return melde("tm", T.e_datei);
   uebernehmen(await f.text()); };
 $("tf").onsubmit = async e => { e.preventDefault(); if (await tu("tm", "tracker", {ip: $("ip").value, port: $("port").value, schluessel: $("key").value, midi: $("midi").value}, T.gut)) $("key").value = ""; };
+$("rf").onsubmit = async e => { e.preventDefault(); const pin = $("rp").value, an = pin ? true : !raumAn;          // neue PIN eingetragen: anzeigen, nicht ausschalten
+  $("ran").disabled = true; if (await tu("rm", "schirm", {an, bedienen: $("rb").checked, ...(pin ? {pin} : {})}, T.d_gut)) { $("rp").value = ""; stand(++lauf); } $("ran").disabled = false; };
+$("rp").oninput = () => { $("ran").textContent = $("rp").value || !raumAn ? T.r_an : T.r_aus; };
+$("rb").onchange = () => tu("rm", "schirm", {bedienen: $("rb").checked}, T.d_gut);
 $("netz").onchange = netzArt;
 $("such").onclick = async () => { $("such").disabled = true; const r = await tu("wm", "suchen"); if (r && !r.netze.length) melde("wm", T.w_keine); $("such").disabled = false; };
 $("wf").onsubmit = async e => { e.preventDefault(); const s = $("netz").value === "*" ? $("ssid").value : $("netz").value.slice(1);

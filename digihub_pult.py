@@ -48,6 +48,7 @@ def main():
     p.add_argument("--after-update", dest="nach_update", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--setup", action="store_true", help="Linux: set up step by step in the terminal")
     p.add_argument("--box", action="store_true", help=argparse.SUPPRESS)          # Weboberflaeche im Raspberry-Pi-Image
+    p.add_argument("--screen", action="store_true", help=argparse.SUPPRESS)       # Raum-Ansicht am HDMI-Anschluss, laeuft in cage
     p.add_argument("--reset-password", dest="neues_passwort", action="store_true", help="Raspberry Pi image: new password for the setup page and the hotspot")
     p.add_argument("--menu", action="store_true", help="Linux: change settings, status, autostart")
     a = p.parse_args()
@@ -69,6 +70,12 @@ def main():
             sys.exit(fehler + " Nothing was changed." if "saved" not in fehler else fehler)
         print("Done. The new password applies to the setup page and the hotspot, all other settings are kept.")
         return
+    if a.screen:
+        if FENSTER:
+            sys.exit("Only for the Raspberry Pi image.")
+        from pult import ansicht
+        protokoll(False)
+        sys.exit(ansicht.am_hdmi())
     if a.box:
         if FENSTER:
             sys.exit("Only for the Raspberry Pi image.")

@@ -30,9 +30,9 @@ echo "[2/4] Tests..."
 python3 -c "
 import socket
 s = socket.create_server(('127.0.0.1', 0)); s.settimeout(1)
-socket.create_connection(s.getsockname(), 1)" 2>/dev/null && python3 tests/test_pult.py 2>/dev/null && python3 tests/test_box.py 2>/dev/null || {
+socket.create_connection(s.getsockname(), 1)" 2>/dev/null && python3 tests/test_pult.py 2>/dev/null && python3 tests/test_box.py 2>/dev/null && python3 tests/test_ansicht.py 2>/dev/null || {
     # WSL in "Mirrored" mode: 127.0.0.1 does not work there, so test in a separate network
-    unshare -rn sh -c 'ip link set lo up && python3 tests/test_pult.py && python3 tests/test_box.py' > "$WORK/test.log" 2>&1 || { cat "$WORK/test.log"; echo "ERROR: tests"; exit 1; }
+    unshare -rn sh -c 'ip link set lo up && python3 tests/test_pult.py && python3 tests/test_box.py && python3 tests/test_ansicht.py' > "$WORK/test.log" 2>&1 || { cat "$WORK/test.log"; echo "ERROR: tests"; exit 1; }
 }
 echo "Tests passed"
 
@@ -58,9 +58,9 @@ cp "$WORK/dist/$NAME" "$WORK/$ARCH/"
 chmod 755 "$WORK/$ARCH/$NAME"
 paket "$ARCH"
 cp digihub_pult.py "$WORK/source/"
-cp pult/{__init__,anzeige,box,diagnose,einrichten,kern,konfig,midi,schirm,update,warten}.py pult/{box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
+cp pult/{__init__,ansicht,anzeige,box,diagnose,einrichten,kern,konfig,midi,schirm,update,warten}.py pult/{box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
 cp -r midi_pulte "$WORK/source/"
-(cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.box, pult.einrichten, pult.midi") || { echo "ERROR: a file is missing in the source package"; exit 1; }
+(cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.ansicht, pult.box, pult.einrichten, pult.midi") || { echo "ERROR: a file is missing in the source package"; exit 1; }
 paket source
 cp linux/install.sh "$OUT/install.sh"          # own file in the release: downloads the right package
 ls -l "$OUT"

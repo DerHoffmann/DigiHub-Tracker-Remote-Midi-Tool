@@ -4,12 +4,17 @@ Der Tracker sperrt nach 3 falschen PINs die Anmeldung fuer alle. Deshalb wird ei
 erst wenn sie geaendert oder die Ansicht neu eingeschaltet wurde. Die PIN fuer Techniker wird nicht angenommen: Sonst stuende
 am Bildschirm der volle Zugang offen."""
 
+import email.utils
 import http.client
 import json
 import logging
+import os
+import subprocess
 import threading
 import time
 import urllib.parse
+
+from pult import konfig
 
 WEB_PORT = 8099            # Vorgabe des Trackers fuer die Weboberflaeche; die API kann auf einem eigenen Port laufen
 KENNT = b"<title>DigiHub Tracker</title>"
@@ -17,8 +22,10 @@ PRUEFEN_S, WARTEN_S, GESPERRT_S = 5.0, 5.0, 65.0
 AUSFALL = 3                # so viele Pruefungen nacheinander duerfen fehlschlagen, vorher bleibt das Bild stehen
 FEST = ("leer", "pin_fehlt", "pin_falsch", "pin_rolle")          # hier hilft nur eine neue Eingabe
 
-# Laeuft in der Seite des Trackers. Nur ansehen: keine Maus, keine Tasten. Escape merkt sich den Wunsch zu schliessen.
-WAECHTER = """(() => { const nur = %s; if (window.__dh !== nur) { window.__dh = nur;
+# Laeuft in der Seite des Trackers. Die Uhr geht nach dem Tracker-PC, ein Raspberry Pi ohne Internet hat keine richtige. Nur ansehen: keine Maus, keine Tasten. Escape merkt sich den Wunsch zu schliessen.
+WAECHTER = """(() => { const nur = %s; window.__dhUhr = %d;
+  if (window.__dhUhr && !window.__dhDate) { const D = window.__dhDate = Date, da = () => D.now() + window.__dhUhr; window.Date = new Proxy(D, {construct: (t, a) => a.length ? new t(...a) : new t(da()), get: (t, k) => k === "now" ? da : t[k]}); }
+  if (window.__dh !== nur) { window.__dh = nur;
   if (!window.__dhTasten) { window.__dhTasten = true; window.addEventListener("keydown", e => { if (e.key === "Escape") window.__dhEnde = true; if (window.__dh) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); }
   let s = document.getElementById("dh-nur"); if (!s) { s = document.createElement("style"); s.id = "dh-nur"; document.head.append(s); }
   s.textContent = "#tb-x,#tb-full{display:none!important}" + (nur ? "*{pointer-events:none!important;cursor:none!important}" : ""); }
@@ -40,23 +47,28 @@ EN = {"start": ("Connecting …", ""), "leer": ("Not set up yet", "Please enter 
       "web_aus": ("Web interface not found", "Please turn on the web interface in the tracker. It then continues by itself.")}
 
 
-def hinweis(zustand, deutsch=True, esc=True):
+def hinweis(zustand, deutsch=True, adresse=None):
     """Eigene Seite, solange es nichts zu zeigen gibt"""
     titel, text = (DE if deutsch else EN)[zustand]
-    fuss = ("Esc schließt die Ansicht" if deutsch else "Esc closes the view") if esc else ""
+    if adresse:
+        fuss = f"{'Einrichten' if deutsch else 'Setup'}: {adresse}"
+    else:
+        fuss = "Esc schließt die Ansicht" if deutsch else "Esc closes the view"
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>*{{box-sizing:border-box;cursor:none}}
 body{{margin:0;height:100vh;padding:6vw;background:#0E1218;color:#E6EAF0;font-family:"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center}}
-h1{{font-size:6vw;line-height:1.1;margin:0 0 2vw}} p{{font-size:2.6vw;line-height:1.35;margin:0;color:#9AA6B5;max-width:32em}} small{{position:fixed;left:6vw;bottom:4vw;font-size:1.5vw;color:#9AA6B5}}</style></head>
+h1{{font-size:6vw;line-height:1.1;margin:0 0 2vw}} p{{font-size:2.6vw;line-height:1.35;margin:0;color:#9AA6B5;max-width:32em}} small{{position:fixed;left:6vw;bottom:4vw;font-size:1.8vw;color:#9AA6B5}}</style></head>
 <body><h1>{titel}</h1><p>{text}</p><small>{fuss}</small><script>addEventListener("keydown", e => {{ if (e.key === "Escape") window.__dhEnde = true; }})</script></body></html>"""
 
 
-def frage(ip, port, weg, daten=None, token="", timeout=6):
-    """-> (Status, Antwort als Bytes). OSError ohne Verbindung"""
+def frage(ip, port, weg, daten=None, token="", timeout=6, uhr=None):
+    """-> (Status, Antwort als Bytes). OSError ohne Verbindung. uhr: Liste, bekommt die Uhrzeit des Trackers"""
     c = http.client.HTTPConnection(ip, port, timeout=timeout)
     try:
         kopf = {"Content-Type": "application/json", **({"X-DH-Token": token} if token else {})}
         c.request("GET" if daten is None else "POST", weg, None if daten is None else json.dumps(daten).encode("utf-8"), kopf)
         r = c.getresponse()
+        if uhr is not None and r.getheader("Date"):
+            uhr.append(r.getheader("Date"))
         return r.status, r.read(8_000_000)
     except http.client.HTTPException as exc:
         raise OSError(str(exc)) from None
@@ -115,13 +127,14 @@ class Ansicht:
     """Haelt die Ansicht am Laufen. laden() -> {"profil", "ip", "port", "pin", "bedienen", "deutsch"}
     fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen."""
 
-    def __init__(self, fenster, laden, esc=True, zu=lambda: None):
-        self.fenster, self.laden, self.esc, self.zu = fenster, laden, esc, zu
+    def __init__(self, fenster, laden, zu=None, einrichten=None, melden=lambda zustand, raum: None):
+        """zu: bei Escape, None = laesst sich dort nicht schliessen. einrichten: Adresse der Seite zum Einrichten (Raspberry Pi)"""
+        self.fenster, self.laden, self.zu, self.einrichten, self.melden = fenster, laden, zu, einrichten, melden
         self.zustand, self.raum = "start", ""
         self.ende = threading.Event()
         self._gezeigt = self._zugang = self._sitzung = None
         self._naechste = self._pruefen = 0.0
-        self._ausfall = 0
+        self._ausfall = self._uhr = 0
 
     def laufen(self, takt=1.0):
         while not self.ende.is_set():
@@ -138,8 +151,9 @@ class Ansicht:
             logging.info("Room view: %s", zustand)
         self.zustand = zustand
         if self._gezeigt != (zustand, deutsch):
-            self.fenster.html(hinweis(zustand, deutsch, self.esc))
+            self.fenster.html(hinweis(zustand, deutsch, self.einrichten))
             self._gezeigt = (zustand, deutsch)
+            self.melden(zustand, "")
 
     def schritt(self, jetzt=None):
         """Einmal je Sekunde. -> True, wenn jemand die Ansicht mit Escape geschlossen hat"""
@@ -152,7 +166,7 @@ class Ansicht:
             self._setzen("start", c["deutsch"])
         if self._gezeigt:
             try:
-                if self.fenster.js(WAECHTER % ("true" if self._sitzung and not c["bedienen"] else "false") if self._sitzung else "!!window.__dhEnde"):
+                if self.fenster.js(WAECHTER % ("false" if c["bedienen"] else "true", self._uhr) if self._sitzung else "!!window.__dhEnde") and self.zu:
                     self.zu()
                     return True
             except (OSError, RuntimeError):                   # Seite laedt gerade
@@ -182,14 +196,15 @@ class Ansicht:
             return self._setzen(zustand, c["deutsch"])
         logging.info("Room view: signed in to room %s", raum)
         self._sitzung, self.raum, self.zustand = (ip, web, sitzung), raum, "laeuft"
-        self._pruefen, self._ausfall, self._gezeigt = jetzt + PRUEFEN_S, 0, ("laeuft", raum)
+        self._pruefen, self._ausfall, self._gezeigt = jetzt, 0, ("laeuft", raum)
         self.fenster.seite(adresse(ip, web, sitzung, raum))
+        self.melden("laeuft", raum)
 
     def _noch_da(self, deutsch):
         """Die Sitzung endet nach 8 Stunden und bei jedem Neustart des Trackers: dann neu anmelden, die PIN hat ja schon gestimmt"""
-        ip, port, sitzung = self._sitzung
+        (ip, port, sitzung), uhr = self._sitzung, []
         try:
-            status = frage(ip, port, "/api/rooms", token=sitzung, timeout=4)[0]
+            status = frage(ip, port, "/api/rooms", token=sitzung, timeout=4, uhr=uhr)[0]
         except OSError:
             self._ausfall += 1
             if self._ausfall >= AUSFALL:
@@ -197,8 +212,18 @@ class Ansicht:
                 self._setzen("getrennt", deutsch)
             return
         self._ausfall = 0
+        self._uhr_stellen(uhr)
         if status == 401:
             self._sitzung, self._naechste = None, 0.0
+
+    def _uhr_stellen(self, uhr):
+        try:
+            ab = round((email.utils.parsedate_to_datetime(uhr[0]).timestamp() - time.time()) * 1000)
+        except (IndexError, TypeError, ValueError):
+            return
+        ab = ab if abs(ab) > 20_000 else 0                    # die Angabe ist nur auf die Sekunde genau
+        if abs(ab - self._uhr) > 5000 or not ab:
+            self._uhr = ab
 
     def abmelden(self):
         merk, self._sitzung, self.raum = self._sitzung, None, ""
@@ -207,3 +232,61 @@ class Ansicht:
                 frage(merk[0], merk[1], "/api/logout", {}, merk[2], timeout=2)
             except OSError:
                 pass
+
+
+# ---------------------------------------------------------------- Raspberry Pi: am HDMI-Anschluss
+BILD = "/usr/local/lib/digihub-box/bild.py"
+STAND = os.environ.get("DIGIHUB_SCHIRM_STAND", "/run/digihub-schirm/stand.json")          # fuer die Seite zum Einrichten
+
+
+class Leitung:
+    """Der Browser ist ein eigenes Programm (linux/box/bild.py), weil WebKit nicht ins fertige Programm passt"""
+
+    def __init__(self, befehl):
+        from pult import einrichten
+        self._p = subprocess.Popen(befehl, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", env=einrichten.umgebung())
+
+    def _senden(self, tu, wert):
+        try:
+            self._p.stdin.write(json.dumps({"tu": tu, "wert": wert}) + "\n")
+            self._p.stdin.flush()
+        except (OSError, ValueError):
+            raise SystemExit("The browser has stopped") from None                 # systemd startet beides neu
+
+    def seite(self, url):
+        self._senden("seite", url)
+
+    def html(self, text):
+        self._senden("html", text)
+
+    def js(self, code):
+        self._senden("js", code)
+        zeile = self._p.stdout.readline()
+        if not zeile:
+            raise SystemExit("The browser has stopped")
+        d = json.loads(zeile)
+        if "fehler" in d:
+            raise RuntimeError(d["fehler"])
+        return d["wert"]
+
+
+def am_hdmi(befehl=("/usr/bin/python3", BILD)):
+    import signal
+    from pult.box import ADRESSE
+
+    def laden():
+        """Jedes Mal neu lesen: Profil, PIN und Wahl aendert die Seite zum Einrichten"""
+        c = konfig.laden()
+        if konfig.deutsch_ohne_fenster() != deutsch:          # der Browser nimmt die Sprache nur beim Start an, systemd startet neu
+            a.ende.set()
+        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": konfig.ansicht()["bedienen"], "deutsch": deutsch}
+
+    def melden(zustand, raum):
+        with open(STAND + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"zustand": zustand, "raum": raum}, f)
+        os.replace(STAND + ".tmp", STAND)
+
+    deutsch = konfig.deutsch_ohne_fenster()
+    a = Ansicht(Leitung((*befehl, "de" if deutsch else "en")), laden, einrichten=ADRESSE, melden=melden)
+    signal.signal(signal.SIGTERM, lambda *_: a.ende.set())
+    a.laufen()

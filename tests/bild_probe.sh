@@ -91,6 +91,17 @@ pruefe "Zugangsdaten importieren" hat tracker ok '{"datei": "{\"ip\": \"10.77.0.
 pruefe "Pult-Dienst verbindet sich mit dem Tracker" bis 25 hat stand '"zustand": "verbunden"' || { api stand; log; }
 pruefe "Seite im LAN" sh -c "curl -s -m 10 http://10.77.0.2/ | grep -q 'DigiHub Midi'"
 pruefe "WLAN-Liste antwortet" hat suchen netze
+# room view: real cage, WebKit and service, but without graphics hardware (the container has no HDMI and no screens)
+aus_ab_werk() { [ "$(im systemctl is-enabled digihub-schirm)" = disabled ]; }
+pruefe "Raum-Ansicht ab Werk aus" aus_ab_werk
+pruefe "Raum-Ansicht nur mit PIN" hat schirm pin_fehlt '{"an": true}'
+mkdir -p "$R/etc/systemd/system/digihub-schirm.service.d"
+printf '[Unit]\nConditionPathExists=\n[Service]\nPAMName=\nTTYPath=\nStandardInput=null\nUtmpIdentifier=\nExecStartPre=\nExecStopPost=\nEnvironment=XDG_RUNTIME_DIR=/run/digihub-schirm WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 LIBGL_ALWAYS_SOFTWARE=1\n' > "$R/etc/systemd/system/digihub-schirm.service.d/probe.conf"
+im systemctl daemon-reload
+pruefe "Raum-Ansicht einschalten" hat schirm ok '{"an": true, "pin": "4711"}'
+pruefe "Raum-Ansicht laeuft und fragt den Tracker" bis 40 hat stand '"zustand": "web_aus"' || { api stand; im journalctl --no-pager -b -u digihub-schirm | tail -40; }
+pruefe "Raum-Ansicht ausschalten" hat schirm ok '{"an": false}'
+pruefe "Raum-Ansicht ist aus" sh -c '! systemctl -q -M probe is-active digihub-schirm'
 pruefe "Hotspot ausschalten" hat fertig ok
 sleep 6
 pruefe "Hotspot ist aus" hotspot_aus

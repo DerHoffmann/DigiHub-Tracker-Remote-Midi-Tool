@@ -34,6 +34,8 @@ jobs:
           venv\Scripts\python.exe tests\test_pult.py
           if ($LASTEXITCODE) { exit 1 }
           venv\Scripts\python.exe tests\test_box.py
+          if ($LASTEXITCODE) { exit 1 }
+          venv\Scripts\python.exe tests\test_ansicht.py
       - name: Try the exe
         shell: pwsh
         run: |
@@ -110,7 +112,7 @@ jobs:
           venv/bin/python tests/mac_probe.py /Applications/DigiHub-Tracker-Remote-Midi-Tool.app "$RUNNER_TEMP/probe"
       - name: Tests
         if: ${{ !cancelled() }}
-        run: venv/bin/python tests/test_pult.py
+        run: venv/bin/python tests/test_pult.py && venv/bin/python tests/test_ansicht.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:

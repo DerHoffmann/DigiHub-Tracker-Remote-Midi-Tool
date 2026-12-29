@@ -25,7 +25,7 @@ if ! echo "$SUMME  $XZ" | sha256sum -c --status - 2>/dev/null; then
     mv "$XZ.neu" "$XZ"
 fi
 xz -dc -T0 "$XZ" > "$BILD"
-truncate -s +400M "$BILD"                                # room for the program, the Pi enlarges it to the whole card anyway
+truncate -s +900M "$BILD"                                # room for the program, the Pi enlarges it to the whole card anyway
 parted -s "$BILD" resizepart 2 100%
 LOOP=$(losetup -fP --show "$BILD")
 udevadm settle 2>/dev/null || true
@@ -49,6 +49,7 @@ im apt-get install -y -q --no-install-recommends network-manager nftables dnsmas
 mkdir -p "$R/tmp/paket" "$R/usr/local/lib/digihub-box"
 tar -xzf "$PAKET" -C "$R/tmp/paket" --strip-components=1
 im setsid sh /tmp/paket/install.sh < /dev/null          # starts nothing here, systemd does not run in the chroot
+im sh /usr/local/lib/digihub-box/schirm.sh              # room view on the HDMI output, off until it is switched on
 rm -rf "$R/tmp/paket"
 
 echo "[3/4] System ..."

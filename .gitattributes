@@ -6,3 +6,4 @@
 *.conf text eol=lf
 pult/jsqr.js -text linguist-vendored
 pult/jsqr-LICENSE.txt -text
+linux/box/*.py text eol=lf

@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pult import anzeige, box, einrichten, konfig  # noqa: E402
+from pult import ansicht, anzeige, box, einrichten, konfig  # noqa: E402
 
 GUT = '{"ip": "10.0.0.7", "port": 8101, "schluessel": "geheim-1", "name": "Saal"}'
 
@@ -216,6 +216,34 @@ class BoxTest(unittest.TestCase):
         self.assertEqual((konfig.laden(1)["schluessel"], konfig.laden(2)["schluessel"]), ("geheim-1", "geheim-2"))
         for falsch in (0, 3, "2", True, None):
             self.assertEqual(self.api("profil", {"profil": falsch}), {"fehler": "speichern"})
+
+    def test_raum_am_hdmi(self):
+        self.api("schirm", {"an": True, "pin": "4711"}, status=401)
+        self.einrichten()
+        rufe, da = [], mock.patch.object(box, "schirm_da", return_value=True)
+        with da as schirm_da, mock.patch.object(box, "ausfuehren", side_effect=lambda *a, **k: rufe.append(a) or (0, "")), \
+                mock.patch.object(ansicht, "STAND", os.path.join(self.d, "schirm.json")):
+            self.assertEqual(self.api("stand")["schirm"], {"an": False, "bedienen": False, "hat_pin": False, "zustand": "", "raum": ""})
+            self.assertEqual(self.api("schirm", {"an": True}), {"fehler": "pin_fehlt"})
+            self.assertEqual(self.api("schirm", {"an": True, "pin": "12"}), {"fehler": "pin"})
+            self.assertEqual((rufe, konfig.ansicht()["an"]), ([], False))
+            self.assertEqual(self.api("schirm", {"an": True, "pin": "4711"}), {"ok": True})
+            self.assertEqual(rufe, [("timedatectl", "set-timezone", "Europe/Berlin"), ("systemctl", "enable", "--now", "digihub-schirm")])
+            rufe.clear()
+            self.assertEqual(self.api("stand")["schirm"]["zustand"], "start")
+            with open(ansicht.STAND, "w", encoding="utf-8") as f:
+                json.dump({"zustand": "laeuft", "raum": "Saal"}, f)
+            r, roh = self.http("POST", "/api/stand", {})
+            self.assertNotIn(b"4711", roh)                                          # die PIN geht nie an die Seite
+            self.assertEqual(json.loads(roh)["schirm"], {"an": True, "bedienen": False, "hat_pin": True, "zustand": "laeuft", "raum": "Saal"})
+            self.assertEqual(self.api("schirm", {"bedienen": True}), {"ok": True})
+            self.assertEqual((rufe, konfig.ansicht()), ([], {"an": True, "schirm": None, "bedienen": True}))
+            self.api("schirm", {"an": False})
+            self.assertEqual(rufe.pop(), ("systemctl", "disable", "--now", "digihub-schirm"))
+            schirm_da.return_value = False                                          # aelteres Image: Pakete nachladen
+            self.api("schirm", {"an": True})
+            self.assertEqual((rufe[-1][0], rufe[-1][-2:]), ("systemd-run", ("/usr/local/lib/digihub-box/schirm.sh", "--start")))
+            self.assertEqual(self.api("stand")["schirm"]["zustand"], "einbau_fehlt")
 
     # ---------------------------------------------------- Hotspot
     def test_erster_start_und_wlan(self):

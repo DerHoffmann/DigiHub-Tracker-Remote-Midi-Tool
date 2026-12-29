@@ -1,0 +1,36 @@
+[Unit]
+Description=DigiHub: room view on the HDMI output
+After=systemd-user-sessions.service systemd-logind.service dbus.socket digihub-pult.service
+Wants=dbus.socket systemd-logind.service
+ConditionPathExists=/dev/tty0
+StartLimitIntervalSec=0
+
+[Service]
+User=digihub-pult
+# a login session of its own on screen 7, the normal login stays on screen 1 (Ctrl+Alt+F1)
+PAMName=login
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+SupplementaryGroups=video render input
+RuntimeDirectory=digihub-schirm
+Environment=HOME=/run/digihub-schirm
+Environment=DIGIHUB_PULT_ORDNER=/var/lib/digihub-pult
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=+/usr/bin/chvt 7
+ExecStart=/usr/bin/cage -s -- /opt/digihub-pult/digihub-pult --screen
+ExecStopPost=+-/usr/bin/chvt 1
+Restart=always
+RestartSec=5
+# the desk always comes first: if memory runs out, the view goes
+OOMScoreAdjust=700
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -180,9 +180,10 @@ def speichern(ip, port, midi, schluessel, profil=None):
     ip, port = pruefen(ip, port)
     d = _lesen("einstellungen.json")
     n = profil or _profil(d)
-    alt = _zugang(d, n)
-    # Die PIN gehoert zu einem Tracker: bei anderer Adresse weg damit, sonst zaehlt sie dort als Fehlversuch
-    zugang = {"ip": ip, "port": port, "schluessel": _zu(schluessel, _konto(n)), "pin": str(alt.get("pin") or "") if alt.get("ip") == ip else ""}
+    if _zugang(d, n).get("ip") != ip:                               # die PIN gehoert zu einem Tracker, woanders zaehlt sie als Fehlversuch
+        _zugang(d, n).pop("pin", None)
+    pin_alt = _zugang(d, n).get("pin")
+    zugang = {"ip": ip, "port": port, "schluessel": _zu(schluessel, _konto(n)), **({"pin": pin_alt} if pin_alt else {})}
     d.update({"midi": midi, **zugang} if n == 1 else {"midi": midi, "profil2": zugang})
     _schreiben("einstellungen.json", d)
     try:
