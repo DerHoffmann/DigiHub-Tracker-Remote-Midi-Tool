@@ -1,0 +1,209 @@
+"""Raum-Ansicht: die Tablet-Seite des Trackers im Vollbild auf einem Bildschirm, angemeldet mit der PIN des Raum-Bedieners.
+
+Der Tracker sperrt nach 3 falschen PINs die Anmeldung fuer alle. Deshalb wird eine abgelehnte PIN nie von selbst wiederholt,
+erst wenn sie geaendert oder die Ansicht neu eingeschaltet wurde. Die PIN fuer Techniker wird nicht angenommen: Sonst stuende
+am Bildschirm der volle Zugang offen."""
+
+import http.client
+import json
+import logging
+import threading
+import time
+import urllib.parse
+
+WEB_PORT = 8099            # Vorgabe des Trackers fuer die Weboberflaeche; die API kann auf einem eigenen Port laufen
+KENNT = b"<title>DigiHub Tracker</title>"
+PRUEFEN_S, WARTEN_S, GESPERRT_S = 5.0, 5.0, 65.0
+AUSFALL = 3                # so viele Pruefungen nacheinander duerfen fehlschlagen, vorher bleibt das Bild stehen
+FEST = ("leer", "pin_fehlt", "pin_falsch", "pin_rolle")          # hier hilft nur eine neue Eingabe
+
+# Laeuft in der Seite des Trackers. Nur ansehen: keine Maus, keine Tasten. Escape merkt sich den Wunsch zu schliessen.
+WAECHTER = """(() => { const nur = %s; if (window.__dh !== nur) { window.__dh = nur;
+  if (!window.__dhTasten) { window.__dhTasten = true; window.addEventListener("keydown", e => { if (e.key === "Escape") window.__dhEnde = true; if (window.__dh) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); }
+  let s = document.getElementById("dh-nur"); if (!s) { s = document.createElement("style"); s.id = "dh-nur"; document.head.append(s); }
+  s.textContent = "#tb-x,#tb-full{display:none!important}" + (nur ? "*{pointer-events:none!important;cursor:none!important}" : ""); }
+  return !!window.__dhEnde; })()"""
+
+DE = {"start": ("Verbinde …", ""), "leer": ("Noch nicht eingerichtet", "Bitte zuerst im Remote Midi Tool die Verbindung zum Tracker eintragen."),
+      "pin_fehlt": ("PIN fehlt", "Bitte im Remote Midi Tool die PIN für den Raum-Bediener eintragen. Sie wird im Tracker beim Raum festgelegt."),
+      "pin_falsch": ("PIN stimmt nicht", "Der Tracker lehnt die PIN ab. Bitte im Remote Midi Tool neu eintragen."),
+      "pin_rolle": ("Falsche PIN-Art", "Bitte die PIN für den Raum-Bediener nehmen, nicht die für Techniker oder alle Räume."),
+      "gesperrt": ("Anmeldung gesperrt", "Im Tracker wurde zu oft eine falsche PIN eingegeben. Es geht gleich von selbst weiter."),
+      "getrennt": ("Keine Verbindung zum Tracker", "Verbindet sich von selbst neu."),
+      "web_aus": ("Weboberfläche nicht gefunden", "Bitte im Tracker die Weboberfläche einschalten. Es geht dann von selbst weiter.")}
+EN = {"start": ("Connecting …", ""), "leer": ("Not set up yet", "Please enter the connection to the tracker in the Remote Midi Tool first."),
+      "pin_fehlt": ("PIN missing", "Please enter the PIN of the room operator in the Remote Midi Tool. It is set for the room in the tracker."),
+      "pin_falsch": ("Wrong PIN", "The tracker rejects the PIN. Please enter it again in the Remote Midi Tool."),
+      "pin_rolle": ("Wrong kind of PIN", "Please use the PIN of the room operator, not the one for technicians or all rooms."),
+      "gesperrt": ("Sign-in locked", "A wrong PIN was entered too often in the tracker. It continues by itself shortly."),
+      "getrennt": ("No connection to the tracker", "Reconnects by itself."),
+      "web_aus": ("Web interface not found", "Please turn on the web interface in the tracker. It then continues by itself.")}
+
+
+def hinweis(zustand, deutsch=True, esc=True):
+    """Eigene Seite, solange es nichts zu zeigen gibt"""
+    titel, text = (DE if deutsch else EN)[zustand]
+    fuss = ("Esc schließt die Ansicht" if deutsch else "Esc closes the view") if esc else ""
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>*{{box-sizing:border-box;cursor:none}}
+body{{margin:0;height:100vh;padding:6vw;background:#0E1218;color:#E6EAF0;font-family:"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center}}
+h1{{font-size:6vw;line-height:1.1;margin:0 0 2vw}} p{{font-size:2.6vw;line-height:1.35;margin:0;color:#9AA6B5;max-width:32em}} small{{position:fixed;left:6vw;bottom:4vw;font-size:1.5vw;color:#9AA6B5}}</style></head>
+<body><h1>{titel}</h1><p>{text}</p><small>{fuss}</small><script>addEventListener("keydown", e => {{ if (e.key === "Escape") window.__dhEnde = true; }})</script></body></html>"""
+
+
+def frage(ip, port, weg, daten=None, token="", timeout=6):
+    """-> (Status, Antwort als Bytes). OSError ohne Verbindung"""
+    c = http.client.HTTPConnection(ip, port, timeout=timeout)
+    try:
+        kopf = {"Content-Type": "application/json", **({"X-DH-Token": token} if token else {})}
+        c.request("GET" if daten is None else "POST", weg, None if daten is None else json.dumps(daten).encode("utf-8"), kopf)
+        r = c.getresponse()
+        return r.status, r.read(8_000_000)
+    except http.client.HTTPException as exc:
+        raise OSError(str(exc)) from None
+    finally:
+        c.close()
+
+
+def web_port(ip, port):
+    """Port der Weboberflaeche. None, wenn der Tracker antwortet, aber keine Seite hat. OSError ohne Tracker."""
+    antwort, fehler = False, None
+    for p in dict.fromkeys((port, WEB_PORT, port - 1)):
+        if not 1 <= p <= 65535:
+            continue
+        try:
+            status, seite = frage(ip, p, "/", timeout=3)
+        except OSError as exc:
+            fehler = exc
+            continue
+        antwort = True
+        if status == 200 and KENNT in seite[:20000]:          # die PIN geht nur an einen Tracker
+            return p
+    if not antwort:
+        raise fehler or OSError("no answer")
+    return None
+
+
+def anmelden(ip, port, pin):
+    """-> (Zustand, Sitzung, Raum)"""
+    status, roh = frage(ip, port, "/api/login", {"pin": pin})
+    try:
+        d = json.loads(roh)
+        d = d if isinstance(d, dict) else {}
+    except ValueError:
+        d = {}
+    if status == 429:
+        return "gesperrt", "", ""
+    if status == 403:
+        return "pin_falsch", "", ""
+    if status != 200 or not d.get("session"):
+        raise OSError(f"HTTP {status}")
+    sitzung, raum = str(d["session"]), str(d.get("room_lock") or "")
+    if d.get("role") != "room" or not raum:
+        try:
+            frage(ip, port, "/api/logout", {}, sitzung)
+        except OSError:
+            pass
+        return "pin_rolle", "", ""
+    return "laeuft", sitzung, raum
+
+
+def adresse(ip, port, sitzung, raum):
+    return f"http://{ip}:{port}/?" + urllib.parse.urlencode({"desk": sitzung, "room": raum}) + "#tablet"
+
+
+class Ansicht:
+    """Haelt die Ansicht am Laufen. laden() -> {"profil", "ip", "port", "pin", "bedienen", "deutsch"}
+    fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen."""
+
+    def __init__(self, fenster, laden, esc=True, zu=lambda: None):
+        self.fenster, self.laden, self.esc, self.zu = fenster, laden, esc, zu
+        self.zustand, self.raum = "start", ""
+        self.ende = threading.Event()
+        self._gezeigt = self._zugang = self._sitzung = None
+        self._naechste = self._pruefen = 0.0
+        self._ausfall = 0
+
+    def laufen(self, takt=1.0):
+        while not self.ende.is_set():
+            try:
+                if self.schritt():
+                    break
+            except Exception:                                 # die Ansicht darf das Pult nie stoeren
+                logging.exception("Room view")
+            self.ende.wait(takt)
+        self.abmelden()
+
+    def _setzen(self, zustand, deutsch):
+        if zustand != self.zustand:
+            logging.info("Room view: %s", zustand)
+        self.zustand = zustand
+        if self._gezeigt != (zustand, deutsch):
+            self.fenster.html(hinweis(zustand, deutsch, self.esc))
+            self._gezeigt = (zustand, deutsch)
+
+    def schritt(self, jetzt=None):
+        """Einmal je Sekunde. -> True, wenn jemand die Ansicht mit Escape geschlossen hat"""
+        jetzt = time.monotonic() if jetzt is None else jetzt
+        c = self.laden()
+        zugang = (c["ip"], c["port"], c["pin"])
+        if zugang != self._zugang:                            # neu eingetragen oder anderes Profil: sofort weg vom alten Raum
+            self.abmelden()
+            self._zugang, self._naechste, self._ausfall = zugang, 0.0, 0
+            self._setzen("start", c["deutsch"])
+        if self._gezeigt:
+            try:
+                if self.fenster.js(WAECHTER % ("true" if self._sitzung and not c["bedienen"] else "false") if self._sitzung else "!!window.__dhEnde"):
+                    self.zu()
+                    return True
+            except (OSError, RuntimeError):                   # Seite laedt gerade
+                pass
+        if self._sitzung:
+            if jetzt >= self._pruefen:
+                self._pruefen = jetzt + PRUEFEN_S
+                self._noch_da(c["deutsch"])
+        elif jetzt >= self._naechste and not (self.zustand in FEST and self._naechste):
+            self._versuch(c, jetzt)
+        elif self.zustand != "laeuft":
+            self._setzen(self.zustand, c["deutsch"])          # Sprache kann gewechselt haben
+        return False
+
+    def _versuch(self, c, jetzt):
+        ip, port, pin = c["ip"], c["port"], c["pin"]
+        if not ip or not pin:
+            self._naechste = jetzt + WARTEN_S
+            return self._setzen("pin_fehlt" if ip else "leer", c["deutsch"])
+        try:
+            web = web_port(ip, port)
+            zustand, sitzung, raum = anmelden(ip, web, pin) if web else ("web_aus", "", "")
+        except OSError:
+            zustand, sitzung, raum = "getrennt", "", ""
+        self._naechste = jetzt + (GESPERRT_S if zustand == "gesperrt" else WARTEN_S)
+        if zustand != "laeuft":
+            return self._setzen(zustand, c["deutsch"])
+        logging.info("Room view: signed in to room %s", raum)
+        self._sitzung, self.raum, self.zustand = (ip, web, sitzung), raum, "laeuft"
+        self._pruefen, self._ausfall, self._gezeigt = jetzt + PRUEFEN_S, 0, ("laeuft", raum)
+        self.fenster.seite(adresse(ip, web, sitzung, raum))
+
+    def _noch_da(self, deutsch):
+        """Die Sitzung endet nach 8 Stunden und bei jedem Neustart des Trackers: dann neu anmelden, die PIN hat ja schon gestimmt"""
+        ip, port, sitzung = self._sitzung
+        try:
+            status = frage(ip, port, "/api/rooms", token=sitzung, timeout=4)[0]
+        except OSError:
+            self._ausfall += 1
+            if self._ausfall >= AUSFALL:
+                self._sitzung, self.raum, self._naechste = None, "", 0.0
+                self._setzen("getrennt", deutsch)
+            return
+        self._ausfall = 0
+        if status == 401:
+            self._sitzung, self._naechste = None, 0.0
+
+    def abmelden(self):
+        merk, self._sitzung, self.raum = self._sitzung, None, ""
+        if merk:
+            try:
+                frage(merk[0], merk[1], "/api/logout", {}, merk[2], timeout=2)
+            except OSError:
+                pass

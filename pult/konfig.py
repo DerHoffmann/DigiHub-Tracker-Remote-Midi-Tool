@@ -92,21 +92,67 @@ def _konto(n):
     return ordner() if n == 1 else ordner() + "#2"
 
 
+def _zu(text, konto):
+    """Geheimes so, wie es in der Datei stehen darf"""
+    if WINDOWS and text:
+        return "dpapi:" + base64.b64encode(_dpapi(text.encode("utf-8"), True)).decode("ascii")
+    if MAC and text:
+        from pult import mac
+        mac.schluessel_speichern(konto, text)
+        return "keychain"
+    return text
+
+
+def _auf(wert, konto):
+    """Gegenstueck zu _zu. "" = fehlt oder nicht lesbar"""
+    wert = str(wert or "")
+    if wert.startswith("dpapi:"):
+        try:
+            return _dpapi(base64.b64decode(wert[6:]), False).decode("utf-8")
+        except Exception:                            # anderes Windows-Konto oder anderer PC
+            return ""
+    if wert == "keychain":
+        from pult import mac
+        return mac.schluessel_lesen(konto)
+    return wert
+
+
+def pin(profil=None):
+    """PIN des Raum-Bedieners fuer die Raum-Ansicht, "" = keine"""
+    d = _lesen("einstellungen.json")
+    n = profil or _profil(d)
+    return _auf(_zugang(d, n).get("pin"), _konto(n) + "#pin")
+
+
+def pin_speichern(neu, profil=None):
+    """"" loescht sie. ValueError, wenn es keine PIN sein kann: Der Tracker nimmt nur 4 bis 12 Ziffern."""
+    neu = str(neu or "").strip()
+    if neu and not (neu.isascii() and neu.isdigit() and 4 <= len(neu) <= 12):
+        raise ValueError("pin")
+    d = _lesen("einstellungen.json")
+    n = profil or _profil(d)
+    z = {**_zugang(d, n), "pin": _zu(neu, _konto(n) + "#pin")}
+    _schreiben("einstellungen.json", z if n == 1 else {**d, "profil2": z})
+
+
+def ansicht():
+    """Raum-Ansicht: {"an", "schirm": Nummer des Bildschirms ab 0, "bedienen": darf man dort auch schalten}"""
+    d = _lesen("ansicht.json")
+    schirm = d.get("schirm")
+    return {"an": d.get("an") is True, "schirm": schirm if type(schirm) is int and schirm >= 0 else None, "bedienen": d.get("bedienen") is True}
+
+
+def ansicht_setzen(**neu):
+    _schreiben("ansicht.json", {**ansicht(), **neu})
+
+
 def laden(profil=None):
     """-> {"profil", "ip", "port", "midi", "schluessel"}, ohne Angabe vom gewaehlten Profil. Der Schluessel ist "", wenn er fehlt
     oder nicht lesbar ist. Das MIDI-Pult gilt fuer beide Profile."""
     d = _lesen("einstellungen.json")
     n = profil or _profil(d)
     z = _zugang(d, n)
-    key = str(z.get("schluessel") or "")
-    if key.startswith("dpapi:"):
-        try:
-            key = _dpapi(base64.b64decode(key[6:]), False).decode("utf-8")
-        except Exception:                            # anderes Windows-Konto oder anderer PC
-            key = ""
-    elif key == "keychain":
-        from pult import mac
-        key = mac.schluessel_lesen(_konto(n))
+    key = _auf(z.get("schluessel"), _konto(n))
     port = z.get("port")
     return {"profil": n, "ip": str(z.get("ip") or ""), "port": port if isinstance(port, int) else 8100, "midi": str(d.get("midi") or ""), "schluessel": key}
 
@@ -134,14 +180,9 @@ def speichern(ip, port, midi, schluessel, profil=None):
     ip, port = pruefen(ip, port)
     d = _lesen("einstellungen.json")
     n = profil or _profil(d)
-    key = schluessel
-    if WINDOWS and key:
-        key = "dpapi:" + base64.b64encode(_dpapi(key.encode("utf-8"), True)).decode("ascii")
-    elif MAC and key:
-        from pult import mac
-        mac.schluessel_speichern(_konto(n), key)
-        key = "keychain"
-    zugang = {"ip": ip, "port": port, "schluessel": key}
+    alt = _zugang(d, n)
+    # Die PIN gehoert zu einem Tracker: bei anderer Adresse weg damit, sonst zaehlt sie dort als Fehlversuch
+    zugang = {"ip": ip, "port": port, "schluessel": _zu(schluessel, _konto(n)), "pin": str(alt.get("pin") or "") if alt.get("ip") == ip else ""}
     d.update({"midi": midi, **zugang} if n == 1 else {"midi": midi, "profil2": zugang})
     _schreiben("einstellungen.json", d)
     try:

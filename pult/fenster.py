@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 
-from pult import PULT_VERSION, konfig, mac, update, usb
+from pult import PULT_VERSION, ansicht, konfig, mac, update, usb
 
 RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "DigiHubPult"
 WARTET = threading.Event()
@@ -112,6 +112,66 @@ def _auf_zweiten_start_warten(zeigen):
             zeigen()
 
 
+# ---------------------------------------------------------------- Raum-Ansicht im Vollbild
+def _js(w, code):
+    try:
+        return w.evaluate_js(code)
+    except Exception as exc:                                          # pywebview hat eigene Fehlerklassen
+        raise RuntimeError(str(exc)) from None
+
+
+class RaumFenster:
+    """Zweites Fenster fuer die Tablet-Seite des Trackers. Es bekommt keine Bruecke: Die fremde Seite darf im Programm nichts aufrufen."""
+
+    def __init__(self, laden, geschlossen):
+        self._laden, self._geschlossen = laden, geschlossen
+        self._sperre, self._w, self.ansicht = threading.Lock(), None, None
+
+    @staticmethod
+    def schirme():
+        import webview
+        return [f"{s.width} × {s.height}" for s in webview.screens]
+
+    @staticmethod
+    def _schirm(wahl):
+        """Ohne Wahl der zweite Bildschirm, damit das Programmfenster frei bleibt. Ein abgesteckter zaehlt wie keine Wahl."""
+        import webview
+        alle = webview.screens
+        return alle[wahl if wahl is not None and wahl < len(alle) else min(1, len(alle) - 1)] if alle else None
+
+    def oeffnen(self, schirm):
+        import webview
+        with self._sperre:
+            if self._w:
+                return
+            w = webview.create_window("DigiHub Tracker", html=ansicht.hinweis("start", self._laden()["deutsch"]), screen=self._schirm(schirm), fullscreen=True, background_color="#0E1218")
+            a = ansicht.Ansicht(type("Seite", (), {"seite": staticmethod(w.load_url), "html": staticmethod(w.load_html), "js": staticmethod(lambda code: _js(w, code))}),
+                                self._laden, zu=lambda: self._zu(w))
+            self._w, self.ansicht = w, a
+        w.events.closed += lambda: self._zu(w, False)
+        threading.Thread(target=a.laufen, daemon=True).start()
+
+    def _zu(self, w, zerstoeren=True):
+        """Escape oder Alt+F4: gilt auch fuer den naechsten Start"""
+        with self._sperre:
+            if self._w is not w:
+                return
+            self._w = None
+            self.ansicht.ende.set()
+        self._geschlossen()
+        if zerstoeren:
+            w.destroy()
+
+    def schliessen(self):
+        """Aus dem Programm heraus, ohne die Wahl zu aendern"""
+        with self._sperre:
+            w, self._w = self._w, None
+            if not w:
+                return
+            self.ansicht.ende.set()
+        w.destroy()
+
+
 # ---------------------------------------------------------------- Fenster
 class Bruecke:
     """Was die Seite im Fenster aufrufen darf. Der Schluessel geht nie an die Seite zurueck."""
@@ -120,6 +180,57 @@ class Bruecke:
         self._pult, self._fenster, self._updater, self._nach_update = pult, None, None, False
         self._beenden = self._menue_neu = None
         self._importiert = None                                       # (Datei, Inhalt), bis die Loeschfrage beantwortet ist
+        self._pin, self._ansicht = konfig.pin(), konfig.ansicht()
+        self._raum = RaumFenster(self._ansicht_laden, self._ansicht_zu)
+
+    # Raum-Ansicht
+    def _ansicht_laden(self):
+        c = self._pult.cfg
+        return {"profil": c["profil"], "ip": c["ip"], "port": c["port"], "pin": self._pin, "bedienen": self._ansicht["bedienen"], "deutsch": self._pult.deutsch}
+
+    def _ansicht_zu(self):
+        self._ansicht["an"] = False
+        self._ansicht_merken()
+
+    def _ansicht_merken(self):
+        try:
+            konfig.ansicht_setzen(**self._ansicht)
+        except OSError as exc:
+            logging.error("Saving: %s", exc)
+            return False
+        return True
+
+    def _ansicht_stand(self):
+        a = self._raum.ansicht
+        return {**self._ansicht, "hat_pin": bool(self._pin), "zustand": a.zustand if a and self._ansicht["an"] else "", "raum": a.raum if a else ""}
+
+    def ansicht(self, neu=None):
+        """neu: "pin", "schirm", "bedienen", "an", was fehlt, bleibt. -> Stand mit den Bildschirmen"""
+        neu, fehler = neu or {}, ""
+        if neu.get("pin"):
+            try:
+                konfig.pin_speichern(neu["pin"], self._pult.cfg["profil"])
+                self._pin = str(neu["pin"]).strip()
+            except ValueError as exc:
+                fehler = str(exc)
+            except OSError as exc:
+                logging.error("Saving: %s", exc)
+                fehler = "speichern"
+        if "schirm" in neu:
+            self._ansicht["schirm"] = neu["schirm"] if type(neu["schirm"]) is int else None
+        if "bedienen" in neu:
+            self._ansicht["bedienen"] = neu["bedienen"] is True
+        if "an" in neu and not fehler:
+            self._ansicht["an"] = neu["an"] is True
+            if neu["an"] and not self._pin:
+                self._ansicht["an"], fehler = False, "pin_fehlt"
+        if neu and not self._ansicht_merken():
+            fehler = fehler or "speichern"
+        if "schirm" in neu or not self._ansicht["an"]:
+            self._raum.schliessen()                                   # auf dem neuen Bildschirm geht es gleich wieder auf
+        if self._ansicht["an"]:
+            self._raum.oeffnen(self._ansicht["schirm"])
+        return {**self._ansicht_stand(), "schirme": self._raum.schirme(), **({"fehler": fehler} if fehler else {})}
 
     def start(self):
         c = self._pult.cfg
@@ -139,7 +250,9 @@ class Bruecke:
                 logging.error("Saving: %s", exc)
                 return {"fehler": "speichern", **self._zugang()}
             self._importiert = None
-            self._pult.einstellen(konfig.laden())
+            neu, pin = konfig.laden(), konfig.pin()
+            self._pult.einstellen(neu)
+            self._pin = pin
         return {"ok": True, **self._zugang()}
 
     def sprache(self, wahl):
@@ -168,7 +281,7 @@ class Bruecke:
         except Exception as exc:
             logging.warning("MIDI list: %s", exc)
             geraete = []
-        return {**p.stand(), "geraete": geraete, "profil": p.cfg["profil"], "titel": konfig.titel(), "de": p.deutsch, "update": self._updater.stand()}
+        return {**p.stand(), "geraete": geraete, "profil": p.cfg["profil"], "titel": konfig.titel(), "de": p.deutsch, "update": self._updater.stand(), "ansicht": self._ansicht_stand()}
 
     def verbinden(self, ip, port, schluessel, midi):
         key, profil = str(schluessel or "").strip() or self._pult.cfg["schluessel"], self._pult.cfg["profil"]
@@ -182,6 +295,7 @@ class Bruecke:
         except OSError as exc:
             logging.error("Saving: %s", exc)
             return {"fehler": "speichern"}
+        self._pin = konfig.pin(profil)                                # bei anderer Adresse ist sie weg
         self._pult.einstellen({"profil": profil, "ip": ip, "port": port, "midi": str(midi or ""), "schluessel": key})
         return {"ok": True, **self._zugang()}
 
@@ -259,7 +373,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
     b = Bruecke(pult)
     with open(ressource("fenster.html"), encoding="utf-8") as f:
         seite = f.read()
-    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=860, min_size=(400, 560), hidden=minimiert,
+    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=900, min_size=(400, 560), hidden=minimiert,
                               minimized=minimiert and konfig.MAC, background_color="#0E1218")
     b._fenster = w
 
@@ -276,6 +390,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
 
     def beenden(*_):
         ende["ja"] = True
+        b._raum.schliessen()
         w.destroy()
 
     def neue_version(version):
@@ -292,6 +407,11 @@ def zeigen(pult, minimiert=False, nach_update=False):
         logging.info("Updated to %s", PULT_VERSION)
         update.nach_dem_update()
 
+    def raum_wieder_auf():                                            # war beim letzten Mal an
+        if b._ansicht["an"]:
+            b._raum.oeffnen(b._ansicht["schirm"])
+
+    w.events.closed += b._raum.schliessen                             # sonst haelt das zweite Fenster das Programm am Leben
     if konfig.MAC:
         def aufraeumen():
             ende["ja"] = True
@@ -300,7 +420,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
 
         mac.verbinden(oeffnen, zweiter_start, aufraeumen)
         b._updater.start()
-        webview.start()                                               # endet, wenn das Fenster geschlossen wird
+        webview.start(raum_wieder_auf)                                # endet, wenn das Fenster geschlossen wird
         b._updater.ende.set()
         return
 
@@ -331,7 +451,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
     threading.Thread(target=_auf_zweiten_start_warten, args=(zweiter_start,), daemon=True).start()
     b._updater.start()
     try:
-        webview.start()
+        webview.start(raum_wieder_auf)
     finally:
         b._updater.ende.set()
         WARTET.set()
