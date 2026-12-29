@@ -128,6 +128,8 @@ On Linux the key is stored unencrypted in a file that only the service can read.
 
 **Light test:** when a desk is plugged in or the program starts, all buttons light up briefly in red, green, blue and white, so you can see that every light works. Desks with fewer colours only show the ones they have. Pressing a button ends the test early, and the button works as usual.
 
+**Language:** German or English, by default the same as your system. You can also choose it yourself at the bottom of the window, on the Raspberry Pi page under Device, or on Linux with `sudo digihub-midi` *(1.14)*.
+
 **Two profiles** *(1.14)*: switch between Profile 1 and Profile 2 at the top of the window or of the Raspberry Pi page, for example a desk for one room and one for the technician. Each profile has its own IP address, port and key. Switching disconnects from the old room at once, and nothing is switched in either room. The choice is kept after a restart, and existing settings become Profile 1. The MIDI desk setting applies to both. On Linux without a window: `sudo digihub-midi`.
 
 **Brightness:** set per desk in the tracker (1.67.11 or newer), from 10 to 100 %. Akai APC mini mk2 and Ableton Push are dimmed evenly *(1.12.1)*, the lowest level of the Push is a bit brighter so that its lights stay visible *(1.12.2)*, some desks only know bright and darker, some have no adjustable lights *(1.12.0)*.

@@ -179,6 +179,27 @@ def import_text(text):
     return {"ip": ip, "port": port, "schluessel": key}
 
 
+def sprache():
+    """Die Wahl im Programm: "de", "en" oder "" = automatisch"""
+    s = _lesen("sprache.json").get("wahl")
+    return s if s in ("de", "en") else ""
+
+
+def sprache_setzen(**neu):
+    """wahl: siehe oben. browser: Sprache des Handys, mit dem die Raspberry-Pi-Seite bedient wird; das Geraet selbst hat keine eingestellt"""
+    if any(v not in ("", "de", "en") for v in neu.values()):
+        raise ValueError("sprache")
+    alt = _lesen("sprache.json")
+    if {**alt, **neu} != alt:
+        _schreiben("sprache.json", {**alt, **neu})
+
+
+def deutsch_ohne_fenster():
+    """Linux: erst die Wahl, dann die Sprache des Systems oder auf dem fertigen Raspberry-Pi-Image die des Handys"""
+    system = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    return (sprache() or str(_lesen("sprache.json").get("browser") or "") or system).lower().startswith("de")
+
+
 def _belegung_von(cfg):
     return f"{cfg.get('profil', 1)} {cfg['ip']}:{cfg['port']}"
 

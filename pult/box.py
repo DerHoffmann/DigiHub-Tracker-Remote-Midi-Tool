@@ -455,6 +455,11 @@ class Box:
         self.netz.taetig = ssid
         threading.Thread(target=self.netz.verbinden, args=(ssid, pw, land if land in LAENDER else self.netz.ablage.land), daemon=True).start()
 
+    def sprache(self, d):
+        if d.get("wahl") not in ("", "de", "en"):
+            raise Fehler("speichern")
+        einrichten.sprache_setzen(wahl=d["wahl"], browser="de" if d.get("browser") == "de" else "en")
+
     def display(self, d):
         if d.get("typ") not in anzeige.TYPEN:
             raise Fehler("speichern")
@@ -462,7 +467,7 @@ class Box:
 
     def anzeige(self):
         """Fuer das Display. Das Startpasswort nur, solange der Hotspot es wirklich benutzt"""
-        return self.netz.stand(), pult_stand(), self.ablage.d.get("sprache", "de") == "de", STARTPASSWORT if self.netz.hotspot_start else ""
+        return self.netz.stand(), pult_stand(), (konfig.sprache() or self.ablage.d.get("sprache", "de")) == "de", STARTPASSWORT if self.netz.hotspot_start else ""
 
     def neustart(self):
         starts_loeschen()                                  # soll nicht als kurzer Start zaehlen
@@ -584,13 +589,14 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
     def aufgabe(self, box, ip, d, drin):
         was = self.path
         if was == "/api/start":
-            return self.json({"angemeldet": drin, "offen": box.offen(ip), "neu": not box.ablage.hat_passwort})
+            return self.json({"angemeldet": drin, "offen": box.offen(ip), "neu": not box.ablage.hat_passwort, "sprache": konfig.sprache()})
         if was in ("/api/anmelden", "/api/passwort"):
             if was == "/api/anmelden":
                 k = box.anmelden(str(d.get("passwort") or ""))
             elif drin or box.offen(ip):
                 k = box.passwort(str(d.get("passwort") or ""))
                 box.ablage.setzen(sprache="de" if d.get("sprache") == "de" else "en")
+                einrichten.sprache_setzen(browser="de" if d.get("sprache") == "de" else "en")
             else:
                 return self.antwort(401)
             return self.json({"ok": True}, Set_Cookie=f"sitzung={k}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SITZUNG_S}")
@@ -602,7 +608,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             return self.json({"version": box.update_suchen()})
         if was == "/api/suchen":
             return self.json({"netze": box.netz.suchen()})
-        if was in ("/api/tracker", "/api/profil", "/api/wlan", "/api/display"):
+        if was in ("/api/tracker", "/api/profil", "/api/wlan", "/api/display", "/api/sprache"):
             getattr(box, was[5:])(d)
         elif was in ("/api/neustart", "/api/fertig", "/api/update"):
             getattr(box, was[5:])()

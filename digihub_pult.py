@@ -99,12 +99,13 @@ def main():
         if not konfig.einzeln():
             sys.exit("DigiHub-Tracker-Remote-Midi-Tool is already running.")
         protokoll(False)                                    # der Dienst schreibt ins Journal
-        pult, halt = Pult(midi_oeffnen(), deutsch=os.environ.get("LANG", "").lower().startswith("de")), threading.Event()
+        pult, halt = Pult(midi_oeffnen(), deutsch=konfig.deutsch_ohne_fenster()), threading.Event()
         for s in (signal.SIGINT, signal.SIGTERM):
             signal.signal(s, lambda *_: halt.set())
         pult.start()
         ablage, stand = os.environ.get("RUNTIME_DIRECTORY"), None
         while not halt.wait(1.0):
+            pult.deutsch = konfig.deutsch_ohne_fenster()    # geaenderte Sprache gilt ohne Neustart
             if ablage:                                      # fuer die Weboberflaeche im Raspberry-Pi-Image
                 from pult import box
                 try:

@@ -23,6 +23,11 @@ def ressource(name):
 
 
 def deutsch():
+    """Die Wahl im Fenster, sonst die Sprache des Systems"""
+    return konfig.sprache() == "de" if konfig.sprache() else system_deutsch()
+
+
+def system_deutsch():
     if konfig.MAC:
         return mac.deutsch()
     try:
@@ -113,13 +118,13 @@ class Bruecke:
 
     def __init__(self, pult):
         self._pult, self._fenster, self._updater, self._nach_update = pult, None, None, False
-        self._beenden = None
+        self._beenden = self._menue_neu = None
         self._importiert = None                                       # (Datei, Inhalt), bis die Loeschfrage beantwortet ist
 
     def start(self):
         c = self._pult.cfg
         return {**self._zugang(), "midi": c["midi"], "autostart": autostart_an(),
-                "de": deutsch(), "version": PULT_VERSION, "nach_update": self._nach_update, "mac": konfig.MAC}
+                "de": deutsch(), "sprache": konfig.sprache(), "version": PULT_VERSION, "nach_update": self._nach_update, "mac": konfig.MAC}
 
     def _zugang(self):
         c = self._pult.cfg
@@ -137,7 +142,25 @@ class Bruecke:
             self._pult.einstellen(konfig.laden())
         return {"ok": True, **self._zugang()}
 
+    def sprache(self, wahl):
+        try:
+            konfig.sprache_setzen(wahl=wahl)
+        except (OSError, ValueError) as exc:
+            logging.error("Saving: %s", exc)
+            return {"fehler": "speichern", "de": deutsch(), "sprache": konfig.sprache()}
+        self._sprache_anwenden()
+        return {"ok": True, "de": deutsch(), "sprache": konfig.sprache()}
+
+    def _sprache_anwenden(self):
+        """Fuer das Display am Pult, den Tracker und das Menue neben der Uhr"""
+        de = deutsch()
+        if de != self._pult.deutsch:
+            self._pult.deutsch = de
+            if self._menue_neu:
+                self._menue_neu()
+
     def stand(self):
+        self._sprache_anwenden()                                      # auch wenn das System im Betrieb umgestellt wird
         p = self._pult
         try:
             with p.sperre:
@@ -145,7 +168,7 @@ class Bruecke:
         except Exception as exc:
             logging.warning("MIDI list: %s", exc)
             geraete = []
-        return {**p.stand(), "geraete": geraete, "profil": p.cfg["profil"], "titel": konfig.titel(), "update": self._updater.stand()}
+        return {**p.stand(), "geraete": geraete, "profil": p.cfg["profil"], "titel": konfig.titel(), "de": p.deutsch, "update": self._updater.stand()}
 
     def verbinden(self, ip, port, schluessel, midi):
         key, profil = str(schluessel or "").strip() or self._pult.cfg["schluessel"], self._pult.cfg["profil"]
@@ -232,11 +255,11 @@ class Bruecke:
 def zeigen(pult, minimiert=False, nach_update=False):
     """Oeffnet das Fenster und kehrt erst beim Beenden zurueck."""
     import webview
-    de, ende, gemeldet = deutsch(), {"ja": False}, threading.Event()
+    ende, gemeldet = {"ja": False}, threading.Event()
     b = Bruecke(pult)
     with open(ressource("fenster.html"), encoding="utf-8") as f:
         seite = f.read()
-    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=830, min_size=(400, 560), hidden=minimiert,
+    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=860, min_size=(400, 560), hidden=minimiert,
                               minimized=minimiert and konfig.MAC, background_color="#0E1218")
     b._fenster = w
 
@@ -260,7 +283,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
             mac.neue_version_zeigen()
             return
         try:
-            icon.notify(f"Version {version} ist da. Zum Aktualisieren das Fenster öffnen." if de else f"Version {version} is available. Open the window to update.")
+            icon.notify(f"Version {version} ist da. Zum Aktualisieren das Fenster öffnen." if pult.deutsch else f"Version {version} is available. Open the window to update.")
         except Exception as exc:
             logging.warning("Notification: %s", exc)
 
@@ -287,7 +310,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
             return
         gemeldet.set()
         try:
-            icon.notify("Das Programm läuft im Hintergrund weiter, das MIDI-Pult bleibt verbunden. Öffnen oder beenden: Symbol neben der Uhr." if de else
+            icon.notify("Das Programm läuft im Hintergrund weiter, das MIDI-Pult bleibt verbunden. Öffnen oder beenden: Symbol neben der Uhr." if pult.deutsch else
                         "The program keeps running in the background, the MIDI desk stays connected. To open or quit it, use the icon next to the clock.")
             logging.info("Background notification shown")
         except Exception as exc:                                      # ohne Hinweis geht es auch
@@ -302,7 +325,8 @@ def zeigen(pult, minimiert=False, nach_update=False):
     from PIL import Image
     import pystray
     icon = pystray.Icon("DigiHubPult", Image.open(ressource("pult.ico")), "DigiHub-Tracker-Remote-Midi-Tool", pystray.Menu(
-        pystray.MenuItem("Öffnen" if de else "Open", oeffnen, default=True), pystray.MenuItem("Beenden" if de else "Quit", beenden)))
+        pystray.MenuItem(lambda _: "Öffnen" if pult.deutsch else "Open", oeffnen, default=True), pystray.MenuItem(lambda _: "Beenden" if pult.deutsch else "Quit", beenden)))
+    b._menue_neu = icon.update_menu
     threading.Thread(target=icon.run, daemon=True).start()
     threading.Thread(target=_auf_zweiten_start_warten, args=(zweiter_start,), daemon=True).start()
     b._updater.start()

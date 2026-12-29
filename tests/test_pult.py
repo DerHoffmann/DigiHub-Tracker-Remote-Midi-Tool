@@ -767,6 +767,31 @@ class Import(unittest.TestCase):
         self.assertEqual(self.b.profil(3)["fehler"], "speichern")
         self.assertEqual(self.b.start()["profil"], 2)
 
+    def test_sprache(self):
+        from pult import fenster
+        self.pult.deutsch, self.b._menue_neu = True, mock.Mock()
+        self.b._updater = mock.Mock()
+        self.pult.stand.return_value, self.pult.sperre = {}, threading.Lock()
+        with mock.patch.object(fenster, "system_deutsch", return_value=True) as system:
+            self.assertEqual(self.b.sprache("en"), {"ok": True, "de": False, "sprache": "en"})
+            self.assertFalse(self.pult.deutsch)                                     # gilt auch fuer Display und Tracker
+            self.b._menue_neu.assert_called_once()
+            konfig.speichern("10.0.0.5", 8100, "", "alt")
+            self.assertEqual(self.b.start()["sprache"], "en")                       # bleibt gespeichert
+            self.assertEqual(self.b.sprache("")["de"], True)
+            system.return_value = False                                             # System umgestellt: das Programm geht mit
+            self.assertFalse(self.b.stand()["de"])
+            self.assertEqual(self.b.sprache("de")["de"], True)                      # die eigene Wahl geht vor
+            self.assertEqual(self.b.sprache("fr")["fehler"], "speichern")
+
+    def test_texte_vollstaendig(self):
+        import re
+        for datei in ("fenster.html", "box.html"):
+            with open(os.path.join(os.path.dirname(konfig.__file__), datei), encoding="utf-8") as f:
+                seite = f.read()
+            de, en = (set(re.findall(r'(?:^|[ {,])(\w+): "', re.sub(r'"[^"]*"', '"', re.search(rf"const {s} = \{{(.*?)\}};", seite, re.S)[1]))) for s in ("DE", "EN"))
+            self.assertEqual(de ^ en, set(), datei)
+
     def test_beenden(self):
         weg = threading.Event()
         self.b._beenden = weg.set
@@ -888,6 +913,18 @@ class Einrichten(unittest.TestCase):
             self.assertEqual(einrichten.starten(list, menue=True), 0)
         self.assertEqual((konfig.laden()["profil"], konfig.laden(1)["schluessel"]), (2, "eins"))
         self.assertEqual([a.args for a in dienst.call_args_list if a.args[0] == "restart"], [("restart", "digihub-pult")])
+
+    def test_sprache_im_menue(self):
+        with mock.patch.dict(os.environ, {"LC_ALL": "de_DE.UTF-8"}):
+            self.assertIs(einrichten.texte(), einrichten.DE)
+            d = self.dialog("6", "en", None)
+            with mock.patch.object(einrichten, "Dialog", return_value=d), mock.patch.object(einrichten.locale, "setlocale"), mock.patch.object(einrichten, "_systemctl"):
+                einrichten.starten(list, menue=True)
+            self.assertIs(einrichten.texte(), einrichten.EN)
+            konfig.sprache_setzen(wahl="", browser="en")          # Pi-Image: das Handy zaehlt mehr als das System
+            self.assertFalse(konfig.deutsch_ohne_fenster())
+            konfig.sprache_setzen(browser="")
+            self.assertTrue(konfig.deutsch_ohne_fenster())
 
     def test_falscher_schluessel_und_abbruch(self):
         def senden(cfg, *a):

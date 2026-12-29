@@ -108,12 +108,12 @@ class BoxTest(unittest.TestCase):
 
     # ---------------------------------------------------- Weboberflaeche
     def test_ohne_anmeldung_geht_nichts(self):
-        self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": True})
+        self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": True, "sprache": ""})
         for was in ("stand", "tracker", "wlan", "suchen", "neustart", "fertig", "update", "update_suchen", "wlan_vergessen", "display"):
             self.api(was, status=401)
         self.einrichten()
         self.keks = ""
-        self.assertEqual(self.api("start"), {"angemeldet": False, "offen": False, "neu": False})
+        self.assertEqual(self.api("start"), {"angemeldet": False, "offen": False, "neu": False, "sprache": ""})
         self.api("passwort", {"passwort": "fremder-versuch"}, status=401)
         self.assertEqual(self.api("anmelden", {"passwort": "falsch-falsch"}), {"fehler": "passwort_falsch"})
         self.assertEqual(self.api("anmelden", {"passwort": "mein-passwort"}), {"ok": True})
@@ -190,6 +190,16 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(konfig.laden(), {"profil": 1, "ip": "10.0.0.8", "port": 8100, "midi": "APC", "schluessel": "geheim-1"})
         for d, f in (({"datei": "{"}, "datei"), ({"datei": "[]"}, "datei"), ({"ip": "http://x", "port": 1}, "ip"), ({"ip": "a", "port": "x"}, "port")):
             self.assertEqual(self.api("tracker", d), {"fehler": f})
+
+    def test_sprache(self):
+        self.api("sprache", {"wahl": "en"}, status=401)
+        self.einrichten()
+        self.assertEqual(self.api("start")["sprache"], "")
+        self.assertEqual(self.api("sprache", {"wahl": "en", "browser": "de"}), {"ok": True})
+        self.assertEqual((self.api("start")["sprache"], self.box.anzeige()[2], konfig.deutsch_ohne_fenster()), ("en", False, False))
+        self.assertEqual(self.api("sprache", {"wahl": "", "browser": "de"}), {"ok": True})
+        self.assertTrue(konfig.deutsch_ohne_fenster())
+        self.assertEqual(self.api("sprache", {"wahl": "fr"}), {"fehler": "speichern"})
 
     def test_profil(self):
         self.api("profil", {"profil": 2}, status=401)
@@ -274,7 +284,7 @@ class BoxTest(unittest.TestCase):
         self.keks = ""
         self.api("passwort", {"passwort": "aus-dem-lan"}, status=401)               # neues Passwort nur am Hotspot
         with mock.patch.object(box.Anfrage, "client", return_value=ipaddress.ip_address("10.42.0.20")):
-            self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": False})
+            self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": False, "sprache": ""})
             self.assertEqual(self.api("passwort", {"passwort": "neues-passwort"}), {"ok": True})
             self.keks = ""
             self.api("passwort", {"passwort": "noch-eins-1"}, status=401)           # nur einmal

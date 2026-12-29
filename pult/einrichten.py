@@ -29,7 +29,7 @@ DE = {
     "fertig": "Fertig. Das Pult läuft jetzt als Dienst und startet nach jedem Hochfahren von selbst.\n\nSpäter ändern: sudo digihub-midi",
     "laeuft_nicht": "Gespeichert, aber der Dienst läuft nicht. Mehr dazu:\njournalctl -u digihub-pult -n 30",
     "menue": "Was möchtest du tun?", "m1": "Verbindung und MIDI-Pult einrichten", "m2": "Status ansehen", "m3": "Autostart ausschalten", "m3b": "Autostart einschalten",
-    "m4": "Nach Update suchen und einspielen", "m5": "Profil wechseln (jetzt Profil {})", "p": "Profil {}: {}", "p2": "Welches Profil soll benutzt werden? Jedes hat eine eigene Adresse und einen eigenen Schlüssel.", "p_leer": "noch nicht eingerichtet", "ende": "Beenden", "an": "an", "aus": "aus",
+    "m4": "Nach Update suchen und einspielen", "m5": "Profil wechseln (jetzt Profil {})", "p": "Profil {}: {}", "p2": "Welches Profil soll benutzt werden? Jedes hat eine eigene Adresse und einen eigenen Schlüssel.", "spr": "Automatisch, wie das System", "p_leer": "noch nicht eingerichtet", "ende": "Beenden", "an": "an", "aus": "aus",
     "status": "Version: {}\nDienst: {}\nAutostart: {}\nProfil: {}\nTracker: {}\nMIDI-Pult: {}\n\nProtokoll ansehen: journalctl -u digihub-pult -f",
     "d_an": "läuft", "d_aus": "läuft nicht", "s_gut": "verbunden, Raum {}", "s_abgelehnt": "Schlüssel abgelehnt", "s_weg": "nicht erreichbar", "s_kein": "keins gefunden",
 }
@@ -49,7 +49,7 @@ EN = {
     "fertig": "Done. The desk now runs as a service and starts by itself after every boot.\n\nTo change it later: sudo digihub-midi",
     "laeuft_nicht": "Saved, but the service is not running. More about it:\njournalctl -u digihub-pult -n 30",
     "menue": "What would you like to do?", "m1": "Set up connection and MIDI desk", "m2": "Show status", "m3": "Turn autostart off", "m3b": "Turn autostart on",
-    "m4": "Check for an update and install it", "m5": "Switch profile (now profile {})", "p": "Profile {}: {}", "p2": "Which profile should be used? Each has its own address and key.", "p_leer": "not set up yet", "ende": "Quit", "an": "on", "aus": "off",
+    "m4": "Check for an update and install it", "m5": "Switch profile (now profile {})", "p": "Profile {}: {}", "p2": "Which profile should be used? Each has its own address and key.", "spr": "Automatic, same as the system", "p_leer": "not set up yet", "ende": "Quit", "an": "on", "aus": "off",
     "status": "Version: {}\nService: {}\nAutostart: {}\nProfile: {}\nTracker: {}\nMIDI desk: {}\n\nView the log: journalctl -u digihub-pult -f",
     "d_an": "running", "d_aus": "not running", "s_gut": "connected, room {}", "s_abgelehnt": "key rejected", "s_weg": "not reachable", "s_kein": "none found",
 }
@@ -73,8 +73,7 @@ def umgebung():
 
 
 def texte():
-    sprache = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
-    return DE if sprache.lower().startswith("de") else EN
+    return DE if konfig.deutsch_ohne_fenster() else EN
 
 
 class Dialog:
@@ -140,6 +139,11 @@ def speichern(cfg):
 
 def profil_waehlen(n):
     konfig.profil_waehlen(n)
+    _dem_dienst_geben()
+
+
+def sprache_setzen(**neu):
+    konfig.sprache_setzen(**neu)
     _dem_dienst_geben()
 
 
@@ -237,7 +241,7 @@ def starten(geraete, menue=False):
             return 0
         while True:
             an = _systemctl("is-enabled", DIENST)
-            wahl = d.auswahl(TITEL, t["menue"], [("1", t["m1"]), ("5", t["m5"].format(konfig.laden()["profil"])), ("2", t["m2"]), ("3", t["m3" if an else "m3b"]), ("4", t["m4"]), ("0", t["ende"])])
+            wahl = d.auswahl(TITEL, t["menue"], [("1", t["m1"]), ("5", t["m5"].format(konfig.laden()["profil"])), ("2", t["m2"]), ("3", t["m3" if an else "m3b"]), ("4", t["m4"]), ("6", "Sprache / Language"), ("0", t["ende"])])
             if wahl in ("1", "5"):
                 vorher = konfig.laden()["profil"]
                 try:
@@ -252,6 +256,10 @@ def starten(geraete, menue=False):
                 d.hinweis(TITEL, t["fertig" if _systemctl("enable", DIENST) and _systemctl("restart", DIENST) else "laeuft_nicht"])
             elif wahl == "2":
                 d.hinweis(TITEL, status(t, geraete))
+            elif wahl == "6":
+                s = d.auswahl(TITEL, "Sprache / Language", [("auto", t["spr"]), ("de", "Deutsch"), ("en", "English")], konfig.sprache() or "auto")
+                sprache_setzen(wahl="" if s == "auto" else s)
+                t = d.t = texte()
             elif wahl == "3":
                 _systemctl("disable" if an else "enable", DIENST)
             else:
