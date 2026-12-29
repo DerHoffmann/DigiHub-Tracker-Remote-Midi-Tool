@@ -118,8 +118,24 @@ class Bruecke:
 
     def start(self):
         c = self._pult.cfg
-        return {"ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "autostart": autostart_an(),
+        return {**self._zugang(), "midi": c["midi"], "autostart": autostart_an(),
                 "de": deutsch(), "version": PULT_VERSION, "nach_update": self._nach_update, "mac": konfig.MAC}
+
+    def _zugang(self):
+        c = self._pult.cfg
+        return {"profil": c["profil"], "titel": konfig.titel(), "ip": c["ip"], "port": c["port"], "hat_schluessel": bool(c["schluessel"])}
+
+    def profil(self, n):
+        """Anderes Profil: sofort vom alten Raum trennen und mit dem neuen verbinden"""
+        if n != self._pult.cfg["profil"]:
+            try:
+                konfig.profil_waehlen(n)
+            except (OSError, ValueError) as exc:
+                logging.error("Saving: %s", exc)
+                return {"fehler": "speichern", **self._zugang()}
+            self._importiert = None
+            self._pult.einstellen(konfig.laden())
+        return {"ok": True, **self._zugang()}
 
     def stand(self):
         p = self._pult
@@ -129,22 +145,22 @@ class Bruecke:
         except Exception as exc:
             logging.warning("MIDI list: %s", exc)
             geraete = []
-        return {**p.stand(), "geraete": geraete, "update": self._updater.stand()}
+        return {**p.stand(), "geraete": geraete, "profil": p.cfg["profil"], "titel": konfig.titel(), "update": self._updater.stand()}
 
     def verbinden(self, ip, port, schluessel, midi):
-        key = str(schluessel or "").strip() or self._pult.cfg["schluessel"]
+        key, profil = str(schluessel or "").strip() or self._pult.cfg["schluessel"], self._pult.cfg["profil"]
         try:
             ip, port = konfig.pruefen(ip, port)
             if not key:
                 raise ValueError("schluessel")
-            konfig.speichern(ip, port, str(midi or ""), key)
+            konfig.speichern(ip, port, str(midi or ""), key, profil)
         except ValueError as exc:
             return {"fehler": str(exc)}
         except OSError as exc:
             logging.error("Saving: %s", exc)
             return {"fehler": "speichern"}
-        self._pult.einstellen({"ip": ip, "port": port, "midi": str(midi or ""), "schluessel": key})
-        return {"ok": True}
+        self._pult.einstellen({"profil": profil, "ip": ip, "port": port, "midi": str(midi or ""), "schluessel": key})
+        return {"ok": True, **self._zugang()}
 
     def importieren(self, midi):
         """pult.json aus dem Tracker auswaehlen, uebernehmen und gleich verbinden"""
@@ -161,7 +177,7 @@ class Bruecke:
         r = self.verbinden(d["ip"], d["port"], d["schluessel"], midi)
         if r.get("ok"):
             self._importiert = pfad, d
-            r.update(ip=d["ip"], port=d["port"])
+            r.update(self._zugang())
         return r
 
     def import_loeschen(self):
@@ -220,7 +236,7 @@ def zeigen(pult, minimiert=False, nach_update=False):
     b = Bruecke(pult)
     with open(ressource("fenster.html"), encoding="utf-8") as f:
         seite = f.read()
-    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=780, min_size=(400, 560), hidden=minimiert,
+    w = webview.create_window("DigiHub-Tracker-Remote-Midi-Tool", html=seite, js_api=b, width=460, height=830, min_size=(400, 560), hidden=minimiert,
                               minimized=minimiert and konfig.MAC, background_color="#0E1218")
     b._fenster = w
 

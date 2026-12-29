@@ -180,16 +180,32 @@ class BoxTest(unittest.TestCase):
     def test_tracker(self):
         self.einrichten()
         einrichten._systemctl.assert_called_with("restart", "digihub-pult")
-        self.assertEqual(konfig.laden(), {"ip": "10.0.0.7", "port": 8101, "midi": "", "schluessel": "geheim-1"})
+        self.assertEqual(konfig.laden(), {"profil": 1, "ip": "10.0.0.7", "port": 8101, "midi": "", "schluessel": "geheim-1"})
         with open(box.STAND, "w", encoding="utf-8") as f:
             json.dump({"zustand": "verbunden"}, f)
         r, roh = self.http("POST", "/api/stand", {})
         self.assertNotIn(b"geheim-1", roh)                                          # der Schluessel geht nie an die Seite
         self.assertEqual((json.loads(roh)["hat_schluessel"], json.loads(roh)["pult"]), (True, {"zustand": "verbunden"}))
         self.api("tracker", {"ip": "10.0.0.8", "port": "8100", "schluessel": "", "midi": "APC"})
-        self.assertEqual(konfig.laden(), {"ip": "10.0.0.8", "port": 8100, "midi": "APC", "schluessel": "geheim-1"})
+        self.assertEqual(konfig.laden(), {"profil": 1, "ip": "10.0.0.8", "port": 8100, "midi": "APC", "schluessel": "geheim-1"})
         for d, f in (({"datei": "{"}, "datei"), ({"datei": "[]"}, "datei"), ({"ip": "http://x", "port": 1}, "ip"), ({"ip": "a", "port": "x"}, "port")):
             self.assertEqual(self.api("tracker", d), {"fehler": f})
+
+    def test_profil(self):
+        self.api("profil", {"profil": 2}, status=401)
+        self.einrichten()
+        einrichten._systemctl.reset_mock()
+        self.assertEqual(self.api("profil", {"profil": 1}), {"ok": True})
+        einrichten._systemctl.assert_not_called()                                    # schon gewaehlt: nicht unterbrechen
+        self.assertEqual(self.api("profil", {"profil": 2}), {"ok": True})
+        einrichten._systemctl.assert_called_once_with("restart", "digihub-pult")
+        s = self.api("stand")
+        self.assertEqual((s["profil"], s["titel"], s["ip"], s["hat_schluessel"]), (2, ["10.0.0.7", ""], "", False))
+        self.assertEqual(self.api("tracker", {"ip": "10.0.0.9", "port": 8100, "schluessel": ""}), {"fehler": "schluessel"})      # nie der von Profil 1
+        self.assertEqual(self.api("tracker", {"datei": GUT.replace("geheim-1", "geheim-2")}), {"ok": True})
+        self.assertEqual((konfig.laden(1)["schluessel"], konfig.laden(2)["schluessel"]), ("geheim-1", "geheim-2"))
+        for falsch in (0, 3, "2", True, None):
+            self.assertEqual(self.api("profil", {"profil": falsch}), {"fehler": "speichern"})
 
     # ---------------------------------------------------- Hotspot
     def test_erster_start_und_wlan(self):

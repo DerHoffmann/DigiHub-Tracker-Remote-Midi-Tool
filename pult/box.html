@@ -14,6 +14,9 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#06202E} button:d
 .zeile{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-top:1px solid var(--line);font-size:15px} .zeile:first-of-type{border:0}
 .zeile span{color:var(--mut);flex:none} .zeile b{font-weight:600;text-align:right;overflow-wrap:anywhere}
 .msg{min-height:0;margin-top:10px;color:var(--bad);font-size:14px} .msg.gut{color:var(--ok)} .msg:empty{display:none}
+.profile{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0A0F17;border:1px solid var(--line)}
+.profile button{margin:0;min-height:52px;padding:6px 10px;border-color:transparent;background:none;color:var(--mut);line-height:1.3} .profile small{display:block;font-size:13px;font-weight:400;overflow-wrap:anywhere}
+.profile button[aria-pressed=true]{background:#22303F;border-color:var(--acc);color:var(--txt)}
 details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);font-size:15px} .fuss{margin-top:16px;text-align:center;font-size:13px}
 </style></head><body>
 <h1>DigiHub Midi</h1>
@@ -22,6 +25,8 @@ details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);f
   <label id="lw" hidden><span data-t="pw2"></span><input id="lp2" type="password" autocomplete="new-password"></label>
   <button class="pri" id="lb"></button></form><div class="msg" id="lm" role="alert"></div></section>
 <main id="haupt" hidden>
+<div class="profile" role="group" aria-label="Profil"><button type="button" id="p1b"><span data-t="p1"></span><small></small></button><button type="button" id="p2b"><span data-t="p2"></span><small></small></button></div>
+<div class="msg" id="pm" role="alert"></div>
 <section><h2 data-t="status"></h2>
   <div class="zeile"><span data-t="tracker"></span><b id="s_t"></b></div><div class="zeile"><span data-t="pult"></span><b id="s_p"></b></div>
   <div class="zeile"><span>LAN</span><b id="s_l"></b></div><div class="zeile"><span data-t="wlan"></span><b id="s_w"></b></div>
@@ -58,7 +63,7 @@ const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort",
   w_netz: "Netzwerk", w_name: "Name des WLANs", w_pw: "WLAN-Passwort", land: "Land", w_such: "Neu suchen", verb: "Verbinden", w_anderes: "Anderes Netzwerk …", w_keine: "Kein WLAN gefunden", w_hot: "Mach das zum Schluss: Beim Verbinden geht der Hotspot aus. Verbinde dein Handy dann mit demselben WLAN und öffne ", w_hot2: ". Klappt es nicht, kommt der Hotspot nach etwa einer Minute wieder.", w_lauf: "Verbinde mit „#“ …", w_fehl: "Mit „#“ hat es nicht geklappt. Stimmt das Passwort?", w_firma: "geht hier nicht",
   geraet: "Gerät", disp: "OLED-Display", d_auto: "Automatisch erkennen", d_aus: "Aus", d_gut: "Gespeichert.", u_such: "Nach Updates suchen", u_sucht: "Suche …", u_neu: "Version # installieren", u_akt: "Das ist die neueste Version.", u_lauf: "Update läuft. Das Pult ist kurz getrennt.", neust: "Neu starten", neust_f: "Jetzt neu starten? Das Pult ist dann etwa eine Minute aus.", neust_l: "Startet neu. Die Seite ist in etwa einer Minute wieder da.",
   hs_aus: "Fertig, Hotspot ausschalten", hs_l: "Der Hotspot geht aus. Ab jetzt im LAN: ", nein: "nicht verbunden", kein: "keins eingesteckt", belegt: "belegt", gut: "Gespeichert, das Pult verbindet sich.", pw_ok: "Passwort geändert. Es gilt ab dem nächsten Start auch für den Hotspot.",
-  z_verbunden: "Verbunden, Raum #", z_getrennt: "Nicht erreichbar", z_abgelehnt: "Schlüssel abgelehnt", z_start: "Verbinde …", z_leer: "Noch nicht eingerichtet", z_: "Dienst startet …", weg_seite: "Keine Verbindung zum Gerät. Bist du im richtigen WLAN?",
+  z_verbunden: "Verbunden, Raum #", p1: "Profil 1", p2: "Profil 2", p_leer: "leer", z_getrennt: "Nicht verbunden, der Tracker antwortet nicht", z_abgelehnt: "Nicht verbunden, Schlüssel abgelehnt oder Pult gesperrt", z_start: "Verbinde …", z_leer: "Nicht verbunden, Profil noch nicht eingerichtet", z_: "Dienst startet …", weg_seite: "Keine Verbindung zum Gerät. Bist du im richtigen WLAN?",
   e_passwort_falsch: "Das Passwort stimmt nicht.", e_warten: "Zu viele Versuche. Bitte 30 Sekunden warten.", e_passwort_form: "Bitte 8 bis 63 Zeichen, ohne Umlaute.", e_passwort_start: "Bitte ein anderes Passwort als das Startpasswort wählen.", e_pw2: "Die Passwörter sind verschieden.", e_datei: "Das ist keine gültige pult.json aus dem Tracker.", e_ip: "Bitte die IP-Adresse eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Das konnte nicht gespeichert werden.",
   e_ssid: "Bitte den Namen des WLANs eintragen.", e_wlan_art: "Diese Art von WLAN geht hier nicht. Bitte ein WLAN mit normalem Passwort nehmen.", e_wlan_passwort: "Das WLAN-Passwort hat mindestens 8 Zeichen.", e_taetig: "Es läuft schon ein Versuch.", e_kein_lan: "Ohne LAN-Kabel wäre das Gerät dann nicht mehr erreichbar.", e_github: "GitHub antwortet nicht. Hat das Gerät Internet?", e_update: "Das Update konnte nicht gestartet werden."};
 const EN = {pw: "Password", pw2: "Repeat password", pw_n: "New password", pw_neu: "Change password", l_an: "Sign in", l_neu: "Choose a password", l_neu2: "At least 8 characters, plain letters, digits and symbols. It protects this page and the hotspot.", l_an2: "Forgotten? Unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password.",
@@ -66,14 +71,14 @@ const EN = {pw: "Password", pw2: "Repeat password", pw_n: "New password", pw_neu
   w_netz: "Network", w_name: "Wi-Fi name", w_pw: "Wi-Fi password", land: "Country", w_such: "Search again", verb: "Connect", w_anderes: "Other network …", w_keine: "No Wi-Fi found", w_hot: "Do this last: connecting turns the hotspot off. Then join the same Wi-Fi with your phone and open ", w_hot2: ". If it fails, the hotspot comes back after about a minute.", w_lauf: "Connecting to “#” …", w_fehl: "Could not connect to “#”. Is the password correct?", w_firma: "not possible here",
   geraet: "Device", disp: "OLED display", d_auto: "Detect automatically", d_aus: "Off", d_gut: "Saved.", u_such: "Check for updates", u_sucht: "Checking …", u_neu: "Install version #", u_akt: "This is the latest version.", u_lauf: "Updating. The desk is disconnected for a moment.", neust: "Restart", neust_f: "Restart now? The desk will be off for about a minute.", neust_l: "Restarting. The page is back in about a minute.",
   hs_aus: "Done, turn the hotspot off", hs_l: "The hotspot is turning off. From now on in the LAN: ", nein: "not connected", kein: "none plugged in", belegt: "busy", gut: "Saved, the desk is connecting.", pw_ok: "Password changed. The hotspot uses it from its next start.",
-  z_verbunden: "Connected, room #", z_getrennt: "Not reachable", z_abgelehnt: "Key rejected", z_start: "Connecting …", z_leer: "Not set up yet", z_: "Service is starting …", weg_seite: "No connection to the device. Are you in the right Wi-Fi?",
+  z_verbunden: "Connected, room #", p1: "Profile 1", p2: "Profile 2", p_leer: "empty", z_getrennt: "Not connected, the tracker does not answer", z_abgelehnt: "Not connected, key rejected or desk blocked", z_start: "Connecting …", z_leer: "Not connected, profile not set up yet", z_: "Service is starting …", weg_seite: "No connection to the device. Are you in the right Wi-Fi?",
   e_passwort_falsch: "Wrong password.", e_warten: "Too many attempts. Please wait 30 seconds.", e_passwort_form: "Please use 8 to 63 plain characters.", e_passwort_start: "Please choose a password other than the start password.", e_pw2: "The passwords are different.", e_datei: "This is not a valid pult.json from the tracker.", e_ip: "Please enter the IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "This could not be saved.",
   e_ssid: "Please enter the Wi-Fi name.", e_wlan_art: "This kind of Wi-Fi does not work here. Please use one with a normal password.", e_wlan_passwort: "The Wi-Fi password has at least 8 characters.", e_taetig: "An attempt is already running.", e_kein_lan: "Without a LAN cable the device could no longer be reached.", e_github: "GitHub does not answer. Does the device have internet?", e_update: "The update could not be started."};
 const T = navigator.language.toLowerCase().startsWith("de") ? DE : EN;
 document.documentElement.lang = T === DE ? "de" : "en";
 document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[e.dataset.t]; });
 const melde = (id, t, gut) => { $(id).textContent = t || ""; $(id).className = gut ? "msg gut" : "msg"; };
-let neu = false, gefuellt = false, liste = "", netze = "", version = "", lauf = 0, wlanFehler = "";
+let neu = false, gefuellt = false, liste = "", netze = "", version = "", lauf = 0, wlanFehler = "", profil = 0;
 async function api(was, d) {
   const r = await fetch("/api/" + was, {method: "POST", headers: {"X-DigiHub": "1", "Content-Type": "application/json"}, body: JSON.stringify(d || {})});
   if (r.status === 401) { anfang(); throw new Error("401"); }
@@ -95,7 +100,11 @@ $("lf").onsubmit = async e => { e.preventDefault(); if (neu && $("lp").value !==
   if (await tu("lm", neu ? "passwort" : "anmelden", {passwort: $("lp").value, sprache: document.documentElement.lang})) { $("lp").value = $("lp2").value = ""; anfang(); } };
 function auswahl(s, punkte, wert) { s.innerHTML = ""; punkte.forEach(([w, t, aus]) => { const o = new Option(t, w); o.disabled = !!aus; s.add(o); }); s.value = wert; if (s.selectedIndex < 0) s.selectedIndex = 0; }
 function netzArt() { const o = $("netz").value; $("ssidz").hidden = o !== "*"; const n = JSON.parse(netze || "[]").find(x => "=" + x.ssid === o); $("wpz").hidden = !!n && n.art === "offen"; }
+function profileZeigen(d) {
+  [1, 2].forEach(n => { const b = $("p" + n + "b"); b.setAttribute("aria-pressed", d.profil === n); b.querySelector("small").textContent = d.titel[n - 1] || T.p_leer; });
+}
 function zeigen(s) {
+  profileZeigen(s); if (profil !== s.profil) { profil = s.profil; gefuellt = false; $("key").value = ""; }
   const p = s.pult, n = s.netz, z = p.zustand || "";
   $("s_t").textContent = T["z_" + z].replace("#", p.raum || "–"); $("s_t").style.color = {verbunden: "var(--ok)", getrennt: "var(--bad)", abgelehnt: "var(--pur)"}[z] || "";
   $("s_p").textContent = p.geraet || (p.geraet_fehler ? T.belegt : T.kein); $("s_l").textContent = n.lan || T.nein; $("s_w").textContent = n.wlan ? `${n.wlan_name} · ${n.wlan}` : T.nein;
@@ -119,6 +128,11 @@ async function stand(nr) {
   catch (e) { if (e.message === "401") return; melde("sm", T.weg_seite); $("sm").dataset.weg = "1"; }
   setTimeout(stand, 2500, nr);
 }
+[1, 2].forEach(n => { $("p" + n + "b").onclick = async () => {
+  if (profil === n) return;
+  [1, 2].forEach(x => { $("p" + x + "b").disabled = true; }); $("s_t").textContent = T.z_start; $("s_t").style.color = "";
+  if (await tu("pm", "profil", {profil: n})) stand(++lauf);
+  [1, 2].forEach(x => { $("p" + x + "b").disabled = false; }); }; });
 $("imp").onclick = () => $("datei").click();
 const laden = (e, u) => new Promise((ok, nein) => { e.onload = () => ok(e); e.onerror = nein; e.src = u; });
 /* Live-Bild gibt es nur mit HTTPS, deshalb ein Foto. Mehrere Groessen: grosse Fotos vom Bildschirm rauschen, kleine Codes brauchen Punkte */

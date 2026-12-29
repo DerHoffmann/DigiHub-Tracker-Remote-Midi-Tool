@@ -15,9 +15,13 @@ button{padding:11px 14px;border-radius:9px;border:1px solid var(--line);backgrou
 #upd{width:100%;margin-top:10px;font-weight:500} #upd.neu{border-color:var(--ok);color:var(--ok);font-weight:600}
 #endef{margin-top:10px} #ende{width:100%;margin-top:10px;color:var(--bad)} #ende:hover{border-color:var(--bad)}
 #weg,#endef{padding:12px 14px;border-radius:11px;background:var(--panel);border:1px solid var(--warn)} #weg{margin:6px 0 2px} #weg .knoepfe,#endef .knoepfe{margin-top:10px}
+.profile{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:12px;padding:4px;border-radius:12px;background:#0A0F17;border:1px solid var(--line)}
+.profile button{padding:7px 10px;border-color:transparent;background:none;color:var(--mut);line-height:1.3} .profile small{display:block;font-size:12px;font-weight:400;overflow-wrap:anywhere}
+.profile button[aria-pressed=true]{background:#22303F;border-color:var(--acc);color:var(--txt)}
 .fuss{margin-top:8px;color:var(--mut);font-size:12px}
 </style></head><body>
 <h1>DigiHub-Tracker-Remote-Midi-Tool</h1>
+<div class="profile" role="group" aria-label="Profil"><button type="button" id="p1b"><span data-t="p1"></span><small></small></button><button type="button" id="p2b"><span data-t="p2"></span><small></small></button></div>
 <div id="stand" role="status"><b id="s1">…</b><span id="s2"></span><div><span id="s3"></span></div></div>
 <form id="form">
   <div class="zwei"><label><span data-t="ip"></span><input id="ip" autocomplete="off" spellcheck="false" placeholder="192.168.1.10"></label>
@@ -43,7 +47,7 @@ const DE = {u_: "Nach Updates suchen", u_sucht: "Suche …", u_aktuell: "Neueste
   e_usb_fehlt: "Kein bekanntes MIDI-Pult am USB gefunden. Bitte das Kabel prüfen.", e_usb_nein: "Abgebrochen: Ohne Administratorrechte geht es nicht. Ausstecken und wieder einstecken hilft genauso.", e_usb_fehler: "Windows konnte das Gerät nicht zurücksetzen. Bitte ausstecken und wieder einstecken.", go: "Verbinden", imp: "Zugangsdaten importieren", ok_imp: "Zugangsdaten übernommen, das Programm verbindet sich.", weg_frage: "Datei jetzt löschen? Darin steht dein Schlüssel. Die Datei wird nicht mehr gebraucht.", weg_ja: "Löschen", weg_nein: "Behalten", ok_weg: "Die Datei ist gelöscht.", e_loeschen: "Die Datei konnte nicht gelöscht werden. Bitte lösche sie selbst.", e_datei: "Das ist keine gültige pult.json aus dem Tracker. Die bisherigen Einstellungen bleiben.",
   da: "gespeichert, zum Ändern neu eingeben", selbst: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
   fuss: "Schließen legt das Fenster neben die Uhr.", ende: "Programm beenden", ende_frage: "Programm beenden? Das MIDI-Pult geht dann aus. Der Tracker läuft weiter.", ende_ja: "Beenden", ende_nein: "Abbrechen", raum: "Raum", laeuft: "läuft", steht: "gestoppt", raumweg: "Den Raum gibt es im Tracker nicht mehr.", kein: "Kein MIDI-Pult eingesteckt", belegt: "Das MIDI-Pult ist belegt. Benutzt es ein anderes Programm?",
-  start: "Verbinde …", leer: "Noch nicht eingerichtet", leer2: "Zugangsdaten aus dem Tracker importieren oder von Hand eintragen.", verbunden: "Verbunden", getrennt: "Keine Verbindung zum Tracker", abgelehnt: "Schlüssel abgelehnt oder Pult gesperrt", abgelehnt2: "Neuer Versuch jede Minute oder mit „Verbinden“.",
+  p1: "Profil 1", p2: "Profil 2", p_leer: "leer", start: "Verbinde …", leer: "Nicht verbunden", leer2: "Dieses Profil ist noch nicht eingerichtet. Zugangsdaten aus dem Tracker importieren oder von Hand eintragen.", verbunden: "Verbunden", getrennt: "Nicht verbunden", getrennt2: "Der Tracker antwortet nicht. Läuft er, und stimmen Adresse und Port?", abgelehnt: "Nicht verbunden", abgelehnt2: "Der Tracker lehnt den Schlüssel ab, oder das Pult ist gesperrt. Neuer Versuch jede Minute oder mit „Verbinden“.",
   e_ip: "Bitte die IP-Adresse des Trackers eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Die Einstellungen konnten nicht gespeichert werden.", e_autostart: "Der Autostart konnte nicht geändert werden."};
 const EN = {u_: "Check for updates", u_sucht: "Checking …", u_aktuell: "Up to date, check again", u_da: "Update to version #", u_laedt: "Downloading version # … %", u_startet: "Restarting …",
   uf_suche: "No answer from GitHub. Is there an internet connection?", uf_laden: "The download failed. The old version stays, please try again.", uf_ordner: "The program folder can't be written to. Please download the setup from GitHub.",
@@ -52,7 +56,7 @@ const EN = {u_: "Check for updates", u_sucht: "Checking …", u_aktuell: "Up to 
   e_usb_fehlt: "No known MIDI desk found on USB. Please check the cable.", e_usb_nein: "Cancelled: this needs administrator rights. Unplugging and plugging in again works just as well.", e_usb_fehler: "Windows could not reset the device. Please unplug it and plug it in again.", go: "Connect", imp: "Import access data", ok_imp: "Access data imported, the program is connecting.", weg_frage: "Delete the file now? It contains your key and is no longer needed.", weg_ja: "Delete", weg_nein: "Keep", ok_weg: "The file has been deleted.", e_loeschen: "The file could not be deleted. Please delete it yourself.", e_datei: "This is not a valid pult.json from the tracker. Your current settings stay.",
   da: "saved, type to replace", selbst: "Detect automatically", nicht: "not supported", weg: "not plugged in",
   fuss: "Closing moves the window next to the clock.", ende: "Quit program", ende_frage: "Quit the program? The MIDI desk will then stop working. The tracker keeps running.", ende_ja: "Quit", ende_nein: "Cancel", raum: "Room", laeuft: "running", steht: "stopped", raumweg: "The room no longer exists in the tracker.", kein: "No MIDI desk plugged in", belegt: "The MIDI desk is busy. Is another program using it?",
-  start: "Connecting …", leer: "Not set up yet", leer2: "Import the access data from the tracker or enter it by hand.", verbunden: "Connected", getrennt: "No connection to the tracker", abgelehnt: "Key rejected or desk blocked", abgelehnt2: "Tries again every minute, or press “Connect”.",
+  p1: "Profile 1", p2: "Profile 2", p_leer: "empty", start: "Connecting …", leer: "Not connected", leer2: "This profile is not set up yet. Import the access data from the tracker or enter it by hand.", verbunden: "Connected", getrennt: "Not connected", getrennt2: "The tracker does not answer. Is it running, and are address and port correct?", abgelehnt: "Not connected", abgelehnt2: "The tracker rejects the key, or the desk is blocked. Tries again every minute, or press “Connect”.",
   e_ip: "Please enter the tracker's IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "The settings could not be saved.", e_autostart: "Autostart could not be changed."};
 const MAC = {de: {auto: "Beim Anmelden starten", u_da: "Version # herunterladen", u_hinweis: "Der Knopf öffnet die Download-Seite. Danach das Programm beenden und im Ordner „Programme“ ersetzen.",
   fuss: "Minimieren: Das Pult läuft weiter. Schließen beendet das Programm.", e_autostart_ort: "Bitte das Programm zuerst in den Ordner „Programme“ ziehen und von dort starten.",
@@ -78,10 +82,14 @@ function updZeigen(u) {
   $("upd").className = z === "da" ? "neu" : ""; $("upd").disabled = ["sucht", "laedt", "startet"].includes(z);
   if (k !== updAlt) { if (u.fehler) melde(T["uf_" + u.fehler]); else if (z === "da") melde(T.u_hinweis, true); updAlt = k; }
 }
+function profileZeigen(d) {
+  [1, 2].forEach(n => { const b = $("p" + n + "b"); b.setAttribute("aria-pressed", d.profil === n); b.querySelector("small").textContent = d.titel[n - 1] || T.p_leer; });
+}
+function zugang(d) { profileZeigen(d); $("ip").value = d.ip; $("port").value = d.port; $("key").value = ""; $("key").placeholder = d.hat_schluessel ? T.da : ""; }
 async function stand() {
   try {
-    const s = await pywebview.api.stand(); $("stand").style.setProperty("--f", FARBE[s.zustand]); $("s1").textContent = T[s.zustand];
-    $("s2").textContent = s.zustand === "verbunden" ? `${s.name} · ${T.raum} ${s.raum} ` + (s.raum_ok ? `(${s.laeuft ? T.laeuft : T.steht})` : "– " + T.raumweg) : s.zustand === "leer" ? T.leer2 : s.zustand === "abgelehnt" ? T.abgelehnt2 : T.netz && /Errno 65/.test(s.meldung) ? T.netz : s.meldung;
+    const s = await pywebview.api.stand(); profileZeigen(s); $("stand").style.setProperty("--f", FARBE[s.zustand]); $("s1").textContent = T[s.zustand];
+    $("s2").textContent = s.zustand === "verbunden" ? `${s.name} · ${T.raum} ${s.raum} ` + (s.raum_ok ? `(${s.laeuft ? T.laeuft : T.steht})` : "– " + T.raumweg) : s.zustand === "leer" ? T.leer2 : s.zustand === "abgelehnt" ? T.abgelehnt2 : T.netz && /Errno 65/.test(s.meldung) ? T.netz : s.zustand === "getrennt" ? `${T.getrennt2} (${s.meldung})` : s.meldung;
     $("s3").textContent = s.geraet || (s.geraet_fehler ? T.belegt : T.kein); geraete(s.geraete); updZeigen(s.update);
   } catch (e) {}
   setTimeout(stand, 1000);
@@ -90,13 +98,16 @@ window.addEventListener("pywebviewready", async () => {
   const d = await pywebview.api.start(); T = d.de ? DE : EN; if (d.mac) { T = {...T, ...MAC[d.de ? "de" : "en"]}; $("usb").hidden = true; $("usb").parentNode.style.gridTemplateColumns = "1fr"; } document.documentElement.lang = d.de ? "de" : "en";
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[e.dataset.t]; });
   $("go").textContent = T.go; $("imp").textContent = T.imp; $("neu").textContent = T.neu; $("usb").textContent = T.usb; $("fuss").textContent = `${T.fuss} Version ${d.version}`;
-  $("ip").value = d.ip; $("port").value = d.port; wunsch = d.midi; $("key").placeholder = d.hat_schluessel ? T.da : ""; autoZeigen(d.autostart); if (d.nach_update) melde(T.u_fertig + d.version, true); stand();
+  zugang(d); wunsch = d.midi; autoZeigen(d.autostart); if (d.nach_update) melde(T.u_fertig + d.version, true); stand();
 });
 $("form").onsubmit = async e => { e.preventDefault(); const r = await pywebview.api.verbinden($("ip").value, $("port").value, $("key").value, $("midi").value);
-  melde(r.fehler && T["e_" + r.fehler]); if (r.ok) { $("key").value = ""; $("key").placeholder = T.da; } };
+  melde(r.fehler && T["e_" + r.fehler]); if (r.ok) zugang(r); };
 $("imp").onclick = async () => { $("imp").disabled = true; $("weg").hidden = true;
   try { const r = await pywebview.api.importieren($("midi").value); if (r.abbruch) return; melde(r.fehler ? T["e_" + r.fehler] : T.ok_imp, !r.fehler); if (!r.ok) return;
-    $("ip").value = r.ip; $("port").value = r.port; $("key").value = ""; $("key").placeholder = T.da; $("weg").hidden = false; $("weg").scrollIntoView({block: "nearest"}); $("wegn").focus(); } finally { $("imp").disabled = false; } };
+    zugang({...r, hat_schluessel: true}); $("weg").hidden = false; $("weg").scrollIntoView({block: "nearest"}); $("wegn").focus(); } finally { $("imp").disabled = false; } };
+[1, 2].forEach(n => { $("p" + n + "b").onclick = async () => {
+  if ($("p" + n + "b").getAttribute("aria-pressed") === "true" || $("imp").disabled) return;
+  $("weg").hidden = true; const r = await pywebview.api.profil(n); zugang(r); melde(r.fehler && T["e_" + r.fehler]); }; });
 $("wegn").onclick = () => { $("weg").hidden = true; melde(""); };
 $("wegj").onclick = async () => { $("weg").hidden = true; const r = await pywebview.api.import_loeschen(); melde(r.fehler ? T["e_" + r.fehler] : T.ok_weg, !r.fehler); };
 $("auto").onclick = async () => { const r = await pywebview.api.autostart($("auto").getAttribute("aria-pressed") !== "true"); autoZeigen(r.autostart); melde(r.fehler && T["e_" + r.fehler]); };

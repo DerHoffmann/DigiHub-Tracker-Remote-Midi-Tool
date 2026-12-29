@@ -132,7 +132,7 @@ class Programm(unittest.TestCase):
         self.assertTrue(bis(lambda: self.t.gemeldet.get("rev") == "b"))
         time.sleep(2.7)
         self.assertEqual(self.t.befehle, [])
-        self.assertEqual(konfig.belegung_laden(), ("b", self.t.keys))
+        self.assertEqual(konfig.belegung_laden(self.p.cfg), ("b", self.t.keys))
 
     def test_druck_kurz_vor_der_neuen_belegung_gilt_ihr_nicht(self):
         """Die Schleife hat den Druck noch nicht abgeholt, wenn die neue Belegung kommt: er darf dort nichts ausloesen"""
@@ -190,6 +190,70 @@ class Programm(unittest.TestCase):
         self.assertEqual(self.t.anfragen, n)
         self.p.einstellen(self.p.cfg)                             # "Verbinden" beendet die Pause
         self.assertTrue(bis(lambda: self.p.zustand == kern.VERBUNDEN))
+
+    # ---------------------------------------------------- Profile
+    def zweiter_raum(self):
+        """Ein zweiter Tracker, dessen Belegung zufaellig genauso heisst"""
+        t = Tracker()
+        threading.Thread(target=t.serve_forever, daemon=True).start()
+        self.addCleanup(t.server_close)
+        self.addCleanup(t.shutdown)
+        t.keys, t.lampen = {"1": {"fn": "start", "color": "cyan"}}, ".d" + "." * 62
+        return t, {**self.p.cfg, "profil": 2, "port": t.server_address[1]}
+
+    @mock.patch.object(kern, "HALTEN_S", 0.5)
+    def test_profilwechsel_schaltet_nirgends_etwas(self):
+        t2, cfg = self.zweiter_raum()
+        self.t.bremse = 0.6
+        self.m.neu += [(0, True), (0, False), (0, True), (0, False), (0, True)]
+        self.assertTrue(bis(lambda: len(self.t.befehle) == 1))    # der erste ist unterwegs, zwei warten noch
+        self.m.neu.append((1, True))                              # und Stopp wird gehalten
+        self.assertTrue(bis(lambda: 1 in self.p.gehalten))
+        self.p.einstellen(cfg)
+        self.assertTrue(bis(lambda: self.m.led[1] == ("cyan", "schwach") and self.m.led[0][1] == "aus"))
+        time.sleep(0.2)
+        n = self.t.anfragen
+        time.sleep(1.5)
+        self.assertEqual((len(self.t.befehle), t2.befehle, self.t.anfragen), (1, [], n))      # der alte Raum hoert gar nichts mehr
+        self.m.neu += [(1, False), (1, True)]                     # ein neuer Druck gilt im neuen Raum
+        self.assertTrue(bis(lambda: t2.befehle == [(1, "a", False)]))
+
+    def test_profilwechsel_nimmt_faderwerte_nicht_mit(self):
+        t2, cfg = self.zweiter_raum()
+        self.fader_an(0)
+        t2.mehr = {"faders": [0]}
+        self.schieben(0, 40)
+        self.assertTrue(bis(lambda: self.t.fader))
+        with self.p.sperre:
+            self.p.fader_werte[0] = 99
+            self.p.einstellen(cfg)
+        self.assertTrue(bis(lambda: self.p.fader_belegt == {0}))
+        time.sleep(0.4)
+        self.assertEqual(t2.fader, [])
+        self.schieben(0, 50)
+        self.assertTrue(bis(lambda: t2.fader))
+        self.assertEqual((t2.fader[0][1]["values"], t2.fader[0][1].get("reset")), ({"0": 50}, True))      # muss erst abgeholt werden
+        self.assertEqual(len(self.t.fader), 1)
+
+    def test_leeres_profil_trennt(self):
+        self.p.einstellen({**self.p.cfg, "profil": 2, "ip": "", "schluessel": ""})
+        self.assertTrue(bis(lambda: self.p.stand()["zustand"] == kern.LEER))
+        self.assertTrue(bis(lambda: self.m.led[0][1] == self.m.led[1][1] == "aus"))
+        self.assertEqual((self.p.stand()["name"], self.p.stand()["raum"]), ("", ""))
+
+    def test_raumwahl_am_techniker_pult_laedt_sofort_neu(self):
+        """Eine Raumtaste ist fuer das Programm ein normaler Befehl. Danach hat der Tracker eine neue Belegung."""
+        self.t.keys, self.t.rev = {"0": {"fn": "scene", "color": "blue"}, "8": {"fn": "fault", "color": "red"}}, "r1"
+        self.t.lampen = "d......." + "h" + "." * 55
+        self.assertTrue(self.zeigt(_0=("blue", "schwach"), _8=("red", "blinkt")))
+        self.m.neu += [(8, True), (8, False)]                     # eine Zustandstaste zeigt nur an
+        beginn = time.monotonic()
+        self.m.neu.append((0, True))
+        self.assertTrue(bis(lambda: self.t.befehle == [(0, "r1", False)]))
+        self.t.keys, self.t.lampen, self.t.rev = {**self.t.keys, "1": {"fn": "stop", "color": "red"}}, "bb......" + "d" + "." * 55, "r2"
+        self.assertTrue(self.zeigt(_0=("blue", "hell"), _1=("red", "hell"), _8=("red", "schwach")))
+        self.assertLess(time.monotonic() - beginn, 1.8)
+        self.assertEqual(len(self.t.befehle), 1)
 
     def test_langsamer_befehl_bremst_die_abfrage_nicht(self):
         self.t.bremse = 2.5
@@ -596,7 +660,7 @@ class Einstellungen(unittest.TestCase):
             konfig.speichern("10.0.0.5", "8100", "", "geheim-123")
             with open(os.path.join(d, "einstellungen.json"), encoding="utf-8") as f:
                 self.assertEqual("geheim-123" in f.read(), not konfig.WINDOWS and not konfig.MAC)
-            self.assertEqual(konfig.laden(), {"ip": "10.0.0.5", "port": 8100, "midi": "", "schluessel": "geheim-123"})
+            self.assertEqual(konfig.laden(), {"profil": 1, "ip": "10.0.0.5", "port": 8100, "midi": "", "schluessel": "geheim-123"})
             for text, gut in (('{"ip": "10.0.0.5", "port": 8100, "schluessel": "x"}', True), ('{"ip": "10.0.0.5", "port": 8100}', False), ("[]", False), ("{", False)):
                 pfad = os.path.join(d, "pult.json")
                 with open(pfad, "w", encoding="utf-8") as f:
@@ -607,6 +671,51 @@ class Einstellungen(unittest.TestCase):
                     self.assertRaises(ValueError, konfig.import_datei, pfad)
         for ip, port in (("", 1), ("http://x", 80), ("1.2.3.4", 0), ("1.2.3.4", "x")):
             self.assertRaises(ValueError, konfig.pruefen, ip, port)
+
+
+class Profile(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="dh_pult_")
+        p = mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": self.d})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def roh(self):
+        with open(os.path.join(self.d, "einstellungen.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_alte_einstellungen_werden_profil_1(self):
+        konfig.speichern("10.0.0.5", 8101, "APC", "alt-1")
+        self.assertEqual(set(self.roh()), {"ip", "port", "midi", "schluessel"})     # so sieht die Datei auch vor 1.14 aus
+        eins = konfig.laden()
+        self.assertEqual((eins["profil"], eins["schluessel"], konfig.titel()), (1, "alt-1", ["10.0.0.5", ""]))
+        konfig.profil_waehlen(2)
+        self.assertEqual(konfig.laden(), {"profil": 2, "ip": "", "port": 8100, "midi": "APC", "schluessel": ""})
+        konfig.speichern("10.0.0.6", 8102, "Push", "neu-2")
+        self.assertEqual(konfig.laden(), {"profil": 2, "ip": "10.0.0.6", "port": 8102, "midi": "Push", "schluessel": "neu-2"})
+        self.assertEqual(konfig.laden(1), {**eins, "midi": "Push"})                 # das Pult gilt fuer beide
+        if konfig.WINDOWS or konfig.MAC:
+            self.assertNotIn("neu-2", str(self.roh()))
+        konfig.profil_waehlen(1)
+        self.assertEqual((konfig.laden()["schluessel"], konfig.laden(2)["schluessel"]), ("alt-1", "neu-2"))
+        self.assertRaises(ValueError, konfig.profil_waehlen, 3)
+
+    def test_name_steht_unter_dem_profil(self):
+        konfig.speichern("10.0.0.5", 8100, "", "a")
+        konfig.speichern("10.0.0.5", 8100, "", "b", 2)
+        konfig.name_merken(konfig.laden(1), "Raum-Pult")
+        self.assertEqual(konfig.titel(), ["Raum-Pult", "10.0.0.5"])
+        konfig.name_merken(konfig.laden(2), "Techniker-Pult")
+        self.assertEqual(konfig.titel(), ["Raum-Pult", "Techniker-Pult"])
+        konfig.speichern("10.0.0.6", 8100, "", "a", 1)            # andere Adresse: der alte Name gilt nicht mehr
+        self.assertEqual(konfig.titel(), ["10.0.0.6", "Techniker-Pult"])
+
+    def test_belegung_gehoert_zum_profil(self):
+        eins, zwei = {"profil": 1, "ip": "a", "port": 1}, {"profil": 2, "ip": "a", "port": 1}
+        konfig.belegung_speichern(eins, "r", {"0": {}})
+        self.assertEqual((konfig.belegung_laden(eins), konfig.belegung_laden(zwei)), (("r", {"0": {}}), ("", {})))
+        konfig.speichern("a", 1, "", "x")
+        self.assertEqual(konfig.belegung_laden(eins), ("", {}))
 
 
 @unittest.skipUnless(konfig.WINDOWS or konfig.MAC, "nur mit Fenster")
@@ -637,13 +746,26 @@ class Import(unittest.TestCase):
         from webview.util import parse_file_type
         for filter_ in self.b._fenster.create_file_dialog.call_args.kwargs["file_types"]:
             parse_file_type(filter_)                                                # ein ungueltiger Filter wirft hier wie im echten Fenster
-        self.assertEqual(r, {"ok": True, "ip": "10.0.0.7", "port": 8101})          # der Schluessel geht nicht an die Seite
-        neu = {"ip": "10.0.0.7", "port": 8101, "midi": "APC mini mk2", "schluessel": "neu-1"}
+        self.assertEqual(r, {"ok": True, "profil": 1, "titel": ["10.0.0.7", ""], "ip": "10.0.0.7", "port": 8101, "hat_schluessel": True})          # der Schluessel geht nicht an die Seite
+        neu = {"profil": 1, "ip": "10.0.0.7", "port": 8101, "midi": "APC mini mk2", "schluessel": "neu-1"}
         self.assertEqual((konfig.laden(), self.pult.cfg), (neu, neu))
         self.assertTrue(os.path.exists(self.pfad))                                  # ohne Zustimmung bleibt die Datei
         self.assertEqual(self.b.import_loeschen(), {"ok": True})
         self.assertFalse(os.path.exists(self.pfad))
         self.assertEqual(self.b.import_loeschen(), {"fehler": "loeschen"})
+
+    def test_profil_umschalten(self):
+        konfig.speichern("10.0.0.9", 8109, "", "zwei-2", 2)
+        self.datei(self.GUT)
+        self.b.importieren("")
+        r = self.b.profil(2)
+        self.assertEqual(r, {"ok": True, "profil": 2, "titel": ["10.0.0.7", "10.0.0.9"], "ip": "10.0.0.9", "port": 8109, "hat_schluessel": True})
+        self.assertEqual((self.pult.cfg, konfig.laden()["profil"]), (konfig.laden(2), 2))
+        self.assertEqual(self.b.import_loeschen(), {"fehler": "loeschen"})          # die Frage gehoerte zum anderen Profil
+        self.b.verbinden("10.0.0.8", "8108", "", "")                                # ohne neuen Schluessel: der von Profil 2, nicht der von Profil 1
+        self.assertEqual((konfig.laden(2)["ip"], konfig.laden(2)["schluessel"], konfig.laden(1)["ip"], konfig.laden(1)["schluessel"]), ("10.0.0.8", "zwei-2", "10.0.0.7", "neu-1"))
+        self.assertEqual(self.b.profil(3)["fehler"], "speichern")
+        self.assertEqual(self.b.start()["profil"], 2)
 
     def test_beenden(self):
         weg = threading.Event()
@@ -753,10 +875,19 @@ class Einrichten(unittest.TestCase):
         self.assertEqual(einrichten.DE.keys(), einrichten.EN.keys())
         d = self.dialog("http://x", "10.0.0.5", "abc", "8101", "", "geheim", "APC mini mk2")
         einrichten.einrichten(d, einrichten.DE, lambda: [("APC mini mk2", True), ("Anderes", False)], lambda *a: {"name": "Pult A", "room": "Saal"})
-        self.assertEqual(konfig.laden(), {"ip": "10.0.0.5", "port": 8101, "midi": "APC mini mk2", "schluessel": "geheim"})
+        self.assertEqual(konfig.laden(), {"profil": 1, "ip": "10.0.0.5", "port": 8101, "midi": "APC mini mk2", "schluessel": "geheim"})
         self.assertEqual(self.hinweise[:3], [einrichten.DE["f_ip"], einrichten.DE["f_port"], einrichten.DE["f_key"]])
         self.assertIn("Saal", self.hinweise[3])
         self.assertNotIn("geheim", str(self.hinweise))
+
+    @mock.patch.object(einrichten, "_systemctl", return_value=True)
+    def test_profil_im_menue(self, dienst):
+        konfig.speichern("10.0.0.5", 8100, "", "eins")
+        d = self.dialog("5", "1", "5", "2", None, None)           # erst nichts geaendert, dann Profil 2, dessen Einrichtung abgebrochen wird
+        with mock.patch.object(einrichten, "Dialog", return_value=d), mock.patch.object(einrichten.locale, "setlocale"):
+            self.assertEqual(einrichten.starten(list, menue=True), 0)
+        self.assertEqual((konfig.laden()["profil"], konfig.laden(1)["schluessel"]), (2, "eins"))
+        self.assertEqual([a.args for a in dienst.call_args_list if a.args[0] == "restart"], [("restart", "digihub-pult")])
 
     def test_falscher_schluessel_und_abbruch(self):
         def senden(cfg, *a):

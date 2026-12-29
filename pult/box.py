@@ -411,7 +411,7 @@ class Box:
     # Aufgaben
     def stand(self):
         c, pult = konfig.laden(), pult_stand()
-        return {"version": PULT_VERSION, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult,
+        return {"version": PULT_VERSION, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult, "profil": c["profil"], "titel": konfig.titel(),
                 "netz": self.netz.stand(), "laender": LAENDER, "adresse": ADRESSE, "update": aktiv("digihub-update"), "display": self.ablage.display}
 
     def tracker(self, d):
@@ -432,6 +432,14 @@ class Box:
             raise Fehler("schluessel")
         einrichten.speichern({"ip": ip, "port": port, "midi": midi, "schluessel": neu["schluessel"]})
         einrichten._systemctl("restart", einrichten.DIENST)
+
+    def profil(self, d):
+        n = d.get("profil")
+        if type(n) is not int or n not in konfig.PROFILE:
+            raise Fehler("speichern")
+        if n != konfig.laden()["profil"]:
+            einrichten.profil_waehlen(n)
+            einrichten._systemctl("restart", einrichten.DIENST)          # der neue Lauf kennt nichts mehr vom alten Raum
 
     def wlan(self, d):
         ssid, pw, land = str(d.get("ssid") or ""), str(d.get("passwort") or ""), d.get("land")
@@ -547,14 +555,18 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         box, ip = self.server.box, self.client()
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self.antwort(400)
+        roh = self.rfile.read(n) if 0 < n <= MAX_BODY else b""          # auch vor einem Nein lesen, sonst bricht die Verbindung manchmal vor der Antwort ab
         # der eigene Kopf verhindert, dass eine fremde Seite im selben Browser etwas ausloest
         if ip is None or not self.host_ok() or self.headers.get("X-DigiHub") != "1":
             return self.antwort(403)
+        if not 0 <= n <= MAX_BODY:
+            return self.antwort(413)
         try:
-            n = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= n <= MAX_BODY:
-                return self.antwort(413)
-            d = json.loads(self.rfile.read(n) or b"{}")
+            d = json.loads(roh or b"{}")
             if not isinstance(d, dict):
                 raise ValueError
         except ValueError:
@@ -590,7 +602,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             return self.json({"version": box.update_suchen()})
         if was == "/api/suchen":
             return self.json({"netze": box.netz.suchen()})
-        if was in ("/api/tracker", "/api/wlan", "/api/display"):
+        if was in ("/api/tracker", "/api/profil", "/api/wlan", "/api/display"):
             getattr(box, was[5:])(d)
         elif was in ("/api/neustart", "/api/fertig", "/api/update"):
             getattr(box, was[5:])()

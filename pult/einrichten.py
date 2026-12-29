@@ -29,8 +29,8 @@ DE = {
     "fertig": "Fertig. Das Pult läuft jetzt als Dienst und startet nach jedem Hochfahren von selbst.\n\nSpäter ändern: sudo digihub-midi",
     "laeuft_nicht": "Gespeichert, aber der Dienst läuft nicht. Mehr dazu:\njournalctl -u digihub-pult -n 30",
     "menue": "Was möchtest du tun?", "m1": "Verbindung und MIDI-Pult einrichten", "m2": "Status ansehen", "m3": "Autostart ausschalten", "m3b": "Autostart einschalten",
-    "m4": "Nach Update suchen und einspielen", "ende": "Beenden", "an": "an", "aus": "aus",
-    "status": "Version: {}\nDienst: {}\nAutostart: {}\nTracker: {}\nMIDI-Pult: {}\n\nProtokoll ansehen: journalctl -u digihub-pult -f",
+    "m4": "Nach Update suchen und einspielen", "m5": "Profil wechseln (jetzt Profil {})", "p": "Profil {}: {}", "p2": "Welches Profil soll benutzt werden? Jedes hat eine eigene Adresse und einen eigenen Schlüssel.", "p_leer": "noch nicht eingerichtet", "ende": "Beenden", "an": "an", "aus": "aus",
+    "status": "Version: {}\nDienst: {}\nAutostart: {}\nProfil: {}\nTracker: {}\nMIDI-Pult: {}\n\nProtokoll ansehen: journalctl -u digihub-pult -f",
     "d_an": "läuft", "d_aus": "läuft nicht", "s_gut": "verbunden, Raum {}", "s_abgelehnt": "Schlüssel abgelehnt", "s_weg": "nicht erreichbar", "s_kein": "keins gefunden",
 }
 EN = {
@@ -49,8 +49,8 @@ EN = {
     "fertig": "Done. The desk now runs as a service and starts by itself after every boot.\n\nTo change it later: sudo digihub-midi",
     "laeuft_nicht": "Saved, but the service is not running. More about it:\njournalctl -u digihub-pult -n 30",
     "menue": "What would you like to do?", "m1": "Set up connection and MIDI desk", "m2": "Show status", "m3": "Turn autostart off", "m3b": "Turn autostart on",
-    "m4": "Check for an update and install it", "ende": "Quit", "an": "on", "aus": "off",
-    "status": "Version: {}\nService: {}\nAutostart: {}\nTracker: {}\nMIDI desk: {}\n\nView the log: journalctl -u digihub-pult -f",
+    "m4": "Check for an update and install it", "m5": "Switch profile (now profile {})", "p": "Profile {}: {}", "p2": "Which profile should be used? Each has its own address and key.", "p_leer": "not set up yet", "ende": "Quit", "an": "on", "aus": "off",
+    "status": "Version: {}\nService: {}\nAutostart: {}\nProfile: {}\nTracker: {}\nMIDI desk: {}\n\nView the log: journalctl -u digihub-pult -f",
     "d_an": "running", "d_aus": "not running", "s_gut": "connected, room {}", "s_abgelehnt": "key rejected", "s_weg": "not reachable", "s_kein": "none found",
 }
 
@@ -134,7 +134,16 @@ def _systemctl(*a):
 
 
 def speichern(cfg):
-    konfig.speichern(cfg["ip"], cfg["port"], cfg["midi"], cfg["schluessel"])
+    konfig.speichern(cfg["ip"], cfg["port"], cfg["midi"], cfg["schluessel"], cfg.get("profil"))
+    _dem_dienst_geben()
+
+
+def profil_waehlen(n):
+    konfig.profil_waehlen(n)
+    _dem_dienst_geben()
+
+
+def _dem_dienst_geben():
     if hasattr(os, "geteuid") and os.geteuid() == 0:                # der Dienst laeuft nicht als root
         try:
             for n in [konfig.ordner()] + [os.path.join(konfig.ordner(), x) for x in os.listdir(konfig.ordner())]:
@@ -193,6 +202,16 @@ def einrichten(d, t, geraete, senden=None):
             return
 
 
+def profil_fragen(d, t):
+    """-> True, wenn jetzt ein anderes Profil gilt"""
+    alt = konfig.laden()["profil"]
+    wahl = d.auswahl(TITEL, t["p2"], [(str(n), t["p"].format(n, ip or t["p_leer"])) for n, ip in zip(konfig.PROFILE, konfig.titel())], str(alt))
+    if int(wahl) == alt:
+        return False
+    profil_waehlen(int(wahl))
+    return True
+
+
 def status(t, geraete, senden=None):
     cfg = konfig.laden()
     art, antwort = pruefen(cfg, senden) if cfg["ip"] else ("weg", {})
@@ -200,7 +219,7 @@ def status(t, geraete, senden=None):
         namen = ", ".join(n for n, ok in geraete() if ok)
     except (Exception, SystemExit):
         namen = ""
-    return t["status"].format(PULT_VERSION, t["d_an"] if _systemctl("is-active", DIENST) else t["d_aus"], t["an"] if _systemctl("is-enabled", DIENST) else t["aus"],
+    return t["status"].format(PULT_VERSION, t["d_an"] if _systemctl("is-active", DIENST) else t["d_aus"], t["an"] if _systemctl("is-enabled", DIENST) else t["aus"], cfg["profil"],
                               t["s_" + art].format(antwort.get("room") or "-"), namen or t["s_kein"])
 
 
@@ -218,11 +237,17 @@ def starten(geraete, menue=False):
             return 0
         while True:
             an = _systemctl("is-enabled", DIENST)
-            wahl = d.auswahl(TITEL, t["menue"], [("1", t["m1"]), ("2", t["m2"]), ("3", t["m3" if an else "m3b"]), ("4", t["m4"]), ("0", t["ende"])])
-            if wahl == "1":
+            wahl = d.auswahl(TITEL, t["menue"], [("1", t["m1"]), ("5", t["m5"].format(konfig.laden()["profil"])), ("2", t["m2"]), ("3", t["m3" if an else "m3b"]), ("4", t["m4"]), ("0", t["ende"])])
+            if wahl in ("1", "5"):
+                vorher = konfig.laden()["profil"]
                 try:
-                    einrichten(d, t, geraete)
+                    if wahl == "5" and not profil_fragen(d, t):
+                        continue
+                    if wahl == "1" or not konfig.laden()["ip"]:        # ein leeres Profil gleich einrichten
+                        einrichten(d, t, geraete)
                 except Abbruch:
+                    if wahl == "5" and konfig.laden()["profil"] != vorher:          # gewechselt, aber nicht eingerichtet: trotzdem vom alten Raum weg
+                        _systemctl("restart", DIENST)
                     continue
                 d.hinweis(TITEL, t["fertig" if _systemctl("enable", DIENST) and _systemctl("restart", DIENST) else "laeuft_nicht"])
             elif wahl == "2":

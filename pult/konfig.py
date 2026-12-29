@@ -6,6 +6,7 @@ import os
 import sys
 
 WINDOWS, MAC = sys.platform.startswith("win"), sys.platform == "darwin"
+PROFILE = (1, 2)
 
 
 def ordner():
@@ -75,10 +76,29 @@ def pruefen(ip, port):
     return ip, port
 
 
-def laden():
-    """-> {"ip", "port", "midi", "schluessel"}; der Schluessel ist "", wenn er fehlt oder nicht lesbar ist"""
+def _profil(d):
+    return 2 if d.get("profil") == 2 else 1
+
+
+def _zugang(d, n):
+    """Der Teil der Datei mit Adresse und Schluessel. Profil 1 liegt ganz oben wie vor 1.14, so passen alte Dateien ohne Umbau."""
+    if n == 1:
+        return d
+    return d["profil2"] if isinstance(d.get("profil2"), dict) else {}
+
+
+def _konto(n):
+    """Name des Eintrags im Schluesselbund (Mac)"""
+    return ordner() if n == 1 else ordner() + "#2"
+
+
+def laden(profil=None):
+    """-> {"profil", "ip", "port", "midi", "schluessel"}, ohne Angabe vom gewaehlten Profil. Der Schluessel ist "", wenn er fehlt
+    oder nicht lesbar ist. Das MIDI-Pult gilt fuer beide Profile."""
     d = _lesen("einstellungen.json")
-    key = str(d.get("schluessel") or "")
+    n = profil or _profil(d)
+    z = _zugang(d, n)
+    key = str(z.get("schluessel") or "")
     if key.startswith("dpapi:"):
         try:
             key = _dpapi(base64.b64decode(key[6:]), False).decode("utf-8")
@@ -86,21 +106,55 @@ def laden():
             key = ""
     elif key == "keychain":
         from pult import mac
-        key = mac.schluessel_lesen(ordner())
-    port = d.get("port")
-    return {"ip": str(d.get("ip") or ""), "port": port if isinstance(port, int) else 8100, "midi": str(d.get("midi") or ""), "schluessel": key}
+        key = mac.schluessel_lesen(_konto(n))
+    port = z.get("port")
+    return {"profil": n, "ip": str(z.get("ip") or ""), "port": port if isinstance(port, int) else 8100, "midi": str(d.get("midi") or ""), "schluessel": key}
 
 
-def speichern(ip, port, midi, schluessel):
+def titel():
+    """Was unter Profil 1 und 2 steht: der Name des Pults im Tracker, vor der ersten Verbindung die IP-Adresse, "" = noch nicht eingerichtet"""
+    d, namen, out = _lesen("einstellungen.json"), _lesen("namen.json"), []
+    for n in PROFILE:
+        z, name = _zugang(d, n), namen.get(str(n))
+        ip = str(z.get("ip") or "")
+        passt = isinstance(name, dict) and name.get("von") == _belegung_von({"profil": n, "ip": ip, "port": z.get("port")})
+        out.append(ip and (passt and str(name.get("name") or "") or ip))
+    return out
+
+
+def name_merken(cfg, name):
+    d, neu = _lesen("namen.json"), {"von": _belegung_von(cfg), "name": name}
+    n = str(cfg.get("profil", 1))
+    if d.get(n) != neu:
+        _schreiben("namen.json", {**d, n: neu})
+
+
+def speichern(ip, port, midi, schluessel, profil=None):
+    """In das gewaehlte oder das angegebene Profil. Das andere bleibt, wie es ist."""
     ip, port = pruefen(ip, port)
+    d = _lesen("einstellungen.json")
+    n = profil or _profil(d)
     key = schluessel
     if WINDOWS and key:
         key = "dpapi:" + base64.b64encode(_dpapi(key.encode("utf-8"), True)).decode("ascii")
     elif MAC and key:
         from pult import mac
-        mac.schluessel_speichern(ordner(), key)
+        mac.schluessel_speichern(_konto(n), key)
         key = "keychain"
-    _schreiben("einstellungen.json", {"ip": ip, "port": port, "midi": midi, "schluessel": key})
+    zugang = {"ip": ip, "port": port, "schluessel": key}
+    d.update({"midi": midi, **zugang} if n == 1 else {"midi": midi, "profil2": zugang})
+    _schreiben("einstellungen.json", d)
+    try:
+        os.remove(os.path.join(ordner(), "belegung.json"))          # kann zu einem anderen Schluessel gehoeren, wird gleich neu geholt
+    except OSError:
+        pass
+
+
+def profil_waehlen(n):
+    """Bleibt auch nach einem Neustart gewaehlt"""
+    if n not in PROFILE:
+        raise ValueError("profil")
+    _schreiben("einstellungen.json", {**_lesen("einstellungen.json"), "profil": n})
 
 
 def import_datei(pfad):
@@ -125,14 +179,19 @@ def import_text(text):
     return {"ip": ip, "port": port, "schluessel": key}
 
 
-def belegung_laden():
+def _belegung_von(cfg):
+    return f"{cfg.get('profil', 1)} {cfg['ip']}:{cfg['port']}"
+
+
+def belegung_laden(cfg):
+    """Nur die Belegung, die zu diesem Profil und dieser Adresse gehoert, sonst ("", {})"""
     d = _lesen("belegung.json")
     keys = d.get("keys")
-    return (str(d.get("rev") or ""), keys) if isinstance(keys, dict) else ("", {})
+    return (str(d.get("rev") or ""), keys) if isinstance(keys, dict) and d.get("von") == _belegung_von(cfg) else ("", {})
 
 
-def belegung_speichern(rev, keys):
-    _schreiben("belegung.json", {"rev": rev, "keys": keys})
+def belegung_speichern(cfg, rev, keys):
+    _schreiben("belegung.json", {"von": _belegung_von(cfg), "rev": rev, "keys": keys})
 
 
 def einzeln():

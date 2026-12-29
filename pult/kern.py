@@ -92,7 +92,7 @@ class Pult:
         self.geraet_fehler, self.geraet_zuletzt = "", ""
         self.test_farben, self.test_beginn = [], 0.0
         self.midi_pause = False               # Geraet nicht anfassen, es wird gerade zurueckgesetzt
-        self.rev, self.keys = konfig.belegung_laden()
+        self.rev, self.keys = konfig.belegung_laden(self.cfg)
         self.lampen = "." * FELDER
         self.dim_min = self.off_min = 0.0
         self.hell = 100                       # Helligkeit in Prozent, stellt der Tracker ein
@@ -133,13 +133,20 @@ class Pult:
             t.join(3)
 
     def einstellen(self, cfg):
-        """Neue Adresse, Schluessel oder MIDI-Geraet. Beendet auch die Pause nach einem abgelehnten Schluessel."""
+        """Neues Profil, neue Adresse, Schluessel oder MIDI-Geraet. Beendet auch die Pause nach einem abgelehnten Schluessel."""
         with self.sperre:
             anderes = cfg["midi"] != self.cfg["midi"]
+            anderer_raum = any(cfg.get(k) != self.cfg.get(k) for k in ("profil", "ip", "port", "schluessel"))
             self.cfg = dict(cfg)
             self.lauf += 1
             self._getrennt(START, "")
             self.name = self.raum = ""
+            if anderer_raum:                                  # vom alten Raum bleibt nichts uebrig, auch wenn dessen Belegung zufaellig gleich heisst
+                logging.info("Profile %s", cfg.get("profil", 1))
+                self.rev, self.keys, self.lampen, self.letzte = "", {}, "." * FELDER, None
+                self.zuletzt, self.grund, self.screen, self.knobs = None, ("", 0.0), {}, False
+                self.raum_ok, self.laeuft, self.hell, self.dim_min, self.off_min = True, False, 100, 0.0, 0.0
+                self.hinweis.clear()
             if anderes:
                 self.midi.schliessen()
                 self.gezeichnet = {}
@@ -253,6 +260,8 @@ class Pult:
             if fehler:
                 logging.warning("Button %d not carried out: %s", nr, fehler)
                 with self.sperre:
+                    if lauf != self.lauf:                     # inzwischen anderes Profil: die Taste gehoert jetzt zu etwas anderem
+                        continue
                     self.hinweis[nr] = time.monotonic() + HINWEIS_S
                     if fehler != "ignored":                   # ein Doppeldruck braucht keine Erklaerung
                         self.grund = fehler, time.monotonic() + GRUND_S
@@ -449,7 +458,7 @@ class Pult:
                 self.gehalten.clear()                         # eine schon gedrueckte Taste loest nichts Neues aus
                 logging.info("New layout %s loaded", self.rev)
                 try:
-                    konfig.belegung_speichern(self.rev, self.keys)
+                    konfig.belegung_speichern(self.cfg, self.rev, self.keys)
                 except OSError as exc:
                     logging.warning("Layout not saved: %s", exc)
             hell = d.get("bright")
@@ -460,8 +469,12 @@ class Pult:
                 self._aktiv()
             self.letzte = stand
             self.dim_min, self.off_min = minuten(d.get("dim_min")), minuten(d.get("off_min"))
-            if self.zustand != VERBUNDEN:
+            if self.zustand != VERBUNDEN or str(d.get("name") or "") != self.name:
                 logging.info("Connected: %s, room %s", d.get("name"), d.get("room"))
+                try:
+                    konfig.name_merken(self.cfg, str(d.get("name") or "")[:80])
+                except OSError as exc:
+                    logging.warning("Name not saved: %s", exc)
             self.zustand, self.meldung = VERBUNDEN, ""
             self.name, self.raum = str(d.get("name") or ""), str(d.get("room") or "")
             self.raum_ok, self.laeuft = d.get("room_ok") is not False, bool(d.get("running"))

@@ -43,6 +43,7 @@ def main():
     p.add_argument("--import", dest="datei", metavar="PULT.JSON", help="import the access data from the tracker")
     p.add_argument("--ip")
     p.add_argument("--port", type=int, default=8100)
+    p.add_argument("--profile", type=int, choices=konfig.PROFILE, help="use this profile, also after a restart; with --import or --ip: save the access data there")
     p.add_argument("--devices", "--geraete", dest="geraete", action="store_true", help="list MIDI devices")
     p.add_argument("--after-update", dest="nach_update", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--setup", action="store_true", help="Linux: set up step by step in the terminal")
@@ -75,11 +76,17 @@ def main():
         protokoll(False)
         box.starten()
         return
+    if a.profile and not (a.datei or a.ip):
+        konfig.profil_waehlen(a.profile)
+        print(f"Profile {a.profile} selected. Restart the program if it is running.")
+        return
     if a.datei or a.ip:
         import getpass
         try:
             d = konfig.import_datei(a.datei) if a.datei else {"ip": a.ip, "port": a.port, "schluessel": getpass.getpass("Key: ").strip()}
-            konfig.speichern(d["ip"], d["port"], konfig.laden()["midi"], d["schluessel"])
+            konfig.speichern(d["ip"], d["port"], konfig.laden()["midi"], d["schluessel"], a.profile)
+            if a.profile:
+                konfig.profil_waehlen(a.profile)
         except ValueError:
             sys.exit("This is not a valid pult.json or address.")
         print("Saved." + (" Please delete pult.json now, it contains the key in plain text." if a.datei else ""))
