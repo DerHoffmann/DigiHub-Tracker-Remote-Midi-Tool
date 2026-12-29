@@ -490,8 +490,9 @@ class Programm(unittest.TestCase):
         with mock.patch.object(kern, "GRUND_S", 0):
             self.m.neu.append((0, True))
             self.assertTrue(bis(lambda: self.m.text[3].strip() == "Start"))
-        self.t.mehr["screen"]["keys"]["0"] = "Start: läuft"         # der Text der letzten Taste geht mit
-        self.assertTrue(bis(lambda: self.m.text[3].strip() == "Start: laeuft"))
+            self.t.mehr["screen"]["keys"]["0"] = "Start: läuft"     # der Text der letzten Taste geht mit
+            self.assertTrue(bis(lambda: self.m.text[3].strip() == "Start: laeuft"))
+            self.assertTrue(bis(lambda: self.p.grund[0]))              # Antwort ist da
         self.t.status = 503
         self.assertTrue(bis(lambda: "Keine Verbindung" in self.m.text[1] and not self.m.text[0].strip()))
         self.t.status = 200
