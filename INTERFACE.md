@@ -37,7 +37,7 @@ The response may also contain *(1.5.0)*:
 - `faders` *(1.7.0)*: list of assigned faders, for example `[0, 3]`. Empty or missing = the tool sends no faders.
 - `knobs` *(1.13)*: `true` = the tracker knows `/pult/regler`. Otherwise the tool sends no steps. Knobs are listed in `faders`.
 - `screen` *(1.13)*: content of the text display, only if the request contained `display`. Every entry is optional, the tool decides on the arrangement.
-  - `lines`: 4 texts written in the tracker, one per line, empty = automatic content. A new text wakes the desk. Faults, warnings and values of turned knobs take priority.
+  - `lines`: 4 texts written in the tracker, one per line, empty = automatic content. A new text wakes the desk, unless only its numbers differ, such as a clock or the time left *(1.14)*. Faults, warnings and values of turned knobs take priority.
   - `scene`, `zone`: names, empty if there is none. `held`: `true` if the zone is held. `left`: seconds until the schedule ends the room, or `null`
   - `fault`, `warn`: lists of texts
   - `faders`: `{"0": {"name": "Master", "level": 65, "max": 100}}`, `level` is 0 to 100 as in vMix or `null`

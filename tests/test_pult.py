@@ -615,6 +615,25 @@ class Programm(unittest.TestCase):
         self.assertTrue(bis(lambda: self.m.text[0].startswith("51 %"), 0.5))
         self.assertTrue(bis(lambda: self.m.text[0].strip() == "Willkommen", 3))
 
+    def test_uhrzeit_im_text_weckt_nicht(self):
+        self.push(off_min=0)
+        self.t.mehr["screen"]["lines"] = ["Es ist 9:59", "", "", "noch 10 min"]
+        self.assertTrue(bis(lambda: self.m.text[0].strip() == "Es ist 9:59"))
+        self.t.mehr["screen"]["lines"] = ["Es ist 10:00", "", "", "noch 9 min"]            # wird angezeigt ...
+        self.assertTrue(bis(lambda: self.m.text[0].strip() == "Es ist 10:00" and self.m.text[3].strip() == "noch 9 min"))
+        self.t.mehr["off_min"] = 1
+        self.assertTrue(bis(lambda: self.p.off_min == 1))
+        self.ruhe(61)
+        dunkel = lambda: not "".join(self.m.text.values()).strip()
+        self.assertTrue(bis(dunkel))
+        neu = ["Es ist 10:01", "", "", "noch 8 min"]
+        self.t.mehr["screen"]["lines"] = neu
+        self.assertTrue(bis(lambda: self.p.screen.get("lines") == neu))
+        time.sleep(0.4)
+        self.assertTrue(dunkel())                                                          # ... weckt aber nicht
+        self.t.mehr["screen"]["lines"] = ["Pause bis 10:15", "", "", ""]
+        self.assertTrue(bis(lambda: self.m.text[0].strip() == "Pause bis 10:15"))
+
     def test_display_dunkel_und_kaputte_angaben(self):
         self.push()
         self.t.mehr["off_min"] = 1

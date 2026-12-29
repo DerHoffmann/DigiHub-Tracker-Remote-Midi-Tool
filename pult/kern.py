@@ -8,6 +8,7 @@ import http.client
 import json
 import logging
 import queue
+import re
 import threading
 import time
 
@@ -464,7 +465,8 @@ class Pult:
             hell = d.get("bright")
             self.hell = hell if type(hell) is int and 10 <= hell <= 100 else 100
             bild = d["screen"] if isinstance(d.get("screen"), dict) else {}
-            stand = (lampen, bool(d.get("running")), d.get("rev"), self.hell, repr(bild.get("lines")))          # neuer Text im Display weckt auch
+            # Neuer Text im Display weckt auch, aber nicht, wenn nur Zahlen anders sind: Uhrzeit und Restzeit laufen von selbst weiter
+            stand = (lampen, bool(d.get("running")), d.get("rev"), self.hell, re.sub(r"\d+", "0", repr(bild.get("lines"))))
             if self.zustand != VERBUNDEN or stand != self.letzte:
                 self._aktiv()
             self.letzte = stand
