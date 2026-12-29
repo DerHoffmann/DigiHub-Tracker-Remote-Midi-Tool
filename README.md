@@ -75,7 +75,7 @@ A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a ph
 
 **You need:** a Raspberry Pi with its power supply, an SD card with at least 8 GB and a phone. **Everything on the SD card is erased.**
 
-1. Download `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` from the [latest release](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest) (about 590 MB, no need to unpack it).
+1. Download `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` from the [latest release](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest) (about 840 MB, no need to unpack it).
 2. Write it to the SD card with one of these programs. Copying the file onto the card is not enough.
    - [balenaEtcher](https://etcher.balena.io/): **Flash from file**, choose the SD card, **Flash!**
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/): choose **Use custom** as the operating system, then the SD card. Skip its additional settings, they are not needed.
