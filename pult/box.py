@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import secrets
+import ssl
 import subprocess
 import sys
 import threading
@@ -39,6 +40,7 @@ NEUER_VERSUCH_S = 300.0    # so oft versucht der Hotspot ohne Teilnehmer wieder 
 TAKT_S = 5.0
 SITZUNG_S = 12 * 3600
 MAX_BODY = 65536
+ZERTIFIKAT_TAGE = 820      # laenger lehnen Apple-Geraete ohne Ausweg ab
 LAENDER = ("DE", "AT", "CH", "BE", "CZ", "DK", "ES", "FR", "GB", "IT", "LU", "NL", "PL", "SE", "US")
 
 
@@ -564,6 +566,13 @@ def aktiv(dienst):
     return ausfuehren("systemctl", "is-active", "-q", dienst)[0] == 0
 
 
+def eigener_name(name):
+    try:
+        return bool(ipaddress.ip_address(name))
+    except ValueError:
+        return name.lower() == "localhost" or re.fullmatch(r"digihub-midi(-\d+)?(\.[a-z0-9.-]+)?", name.lower()) is not None
+
+
 class Anfrage(http.server.BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "DigiHub", "", 15
 
@@ -589,11 +598,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
 
     def host_ok(self):
         """Nur eigene Namen: sonst koennte eine fremde Seite ueber ihren Namen (DNS-Rebinding) hier zugreifen"""
-        h = re.sub(r":\d+$", "", self.headers.get("Host") or "").lower()
-        try:
-            return bool(ipaddress.ip_address(h))
-        except ValueError:
-            return h == "localhost" or re.fullmatch(r"digihub-midi(-\d+)?(\.[a-z0-9.-]+)?", h) is not None
+        return eigener_name(re.sub(r":\d+$", "", self.headers.get("Host") or ""))
 
     def do_GET(self):
         ip = self.client()
@@ -683,6 +688,63 @@ class Server(http.server.ThreadingHTTPServer):
         super().__init__(adresse, Anfrage)
 
 
+class ServerTls(Server):
+    """Dieselbe Seite verschluesselt. Das Zertifikat ist selbst erstellt, der Browser warnt deshalb beim ersten Mal"""
+
+    def __init__(self, box, zertifikat, adresse=("0.0.0.0", 443)):
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.tls.load_cert_chain(*zertifikat)
+        self.tls.sni_callback = self._name
+        super().__init__(box, adresse)
+
+    @staticmethod
+    def _name(_verbindung, name, _tls):
+        # am Hotspot fuehrt jeder Name hierher: fremde gleich ablehnen, sonst meldet jede App auf dem Handy ein falsches Zertifikat
+        return None if name is None or eigener_name(name) else ssl.ALERT_DESCRIPTION_UNRECOGNIZED_NAME
+
+    def finish_request(self, request, client_address):
+        """Laeuft im Thread der Verbindung: Wer nichts schickt, haelt die anderen nicht auf"""
+        request.settimeout(Anfrage.timeout)
+        try:
+            v = self.tls.wrap_socket(request, server_side=True)
+        except OSError:                                    # auch ssl.SSLError, z. B. wenn jemand die Warnung abbricht
+            return
+        with v:
+            super().finish_request(v, client_address)
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], OSError):
+            super().handle_error(request, client_address)
+
+
+def zertifikat(lauf=ausfuehren):
+    """-> (Zertifikat, Schluessel). Jeder Pi erstellt sich beim ersten Start ein eigenes, im Image liegt keines"""
+    crt, key = (os.path.join(ORDNER, "https." + e) for e in ("crt", "key"))
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(crt, key)
+        if lauf("openssl", "x509", "-in", crt, "-noout", "-checkend", str(30 * 86400))[0] == 0:
+            return crt, key
+    except OSError:                                        # fehlt, oder nach einem Stromausfall unvollstaendig
+        pass
+    code, text = lauf("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-sha256", "-days", str(ZERTIFIKAT_TAGE),
+                      "-subj", "/CN=digihub-midi.local/O=DigiHub Midi", "-addext", f"subjectAltName=DNS:digihub-midi.local,DNS:digihub-midi,IP:{HOTSPOT_IP}",
+                      "-addext", "extendedKeyUsage=serverAuth", "-keyout", key, "-out", crt)
+    if code:
+        raise OSError(text.strip()[-300:])
+    os.chmod(key, 0o600)
+    return crt, key
+
+
+def https_starten(box):
+    """Klappt es nicht, bleibt die Seite auf Port 80"""
+    try:
+        s = ServerTls(box, zertifikat())
+    except OSError as exc:
+        return logging.warning("https: %s", exc)
+    logging.info("Web interface on port 443, too")
+    s.serve_forever()
+
+
 def stand_schreiben(pult, ordner, alt=None):
     """Im Dienst digihub-pult: Stand fuer die Weboberflaeche ablegen, nur wenn er sich geaendert hat (liegt im Arbeitsspeicher)"""
     try:
@@ -704,5 +766,6 @@ def starten():
     box = Box()
     threading.Thread(target=box.netz.ueberwachen, daemon=True).start()
     threading.Thread(target=anzeige.Anzeige(box.anzeige, lambda: box.ablage.display).laufen, daemon=True).start()
+    threading.Thread(target=https_starten, args=(box,), daemon=True).start()
     logging.info("Web interface on port 80, version %s", PULT_VERSION)
     Server(box).serve_forever()

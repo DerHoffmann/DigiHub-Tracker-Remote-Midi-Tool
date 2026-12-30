@@ -3,6 +3,8 @@ import http.client
 import ipaddress
 import json
 import os
+import socket
+import ssl
 import sys
 import tempfile
 import threading
@@ -14,6 +16,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pult import ansicht, anzeige, box, einrichten, konfig  # noqa: E402
 
 GUT = '{"ip": "10.0.0.7", "port": 8101, "schluessel": "geheim-1", "name": "Saal"}'
+
+
+def lesen(datei):
+    with open(datei, "rb") as f:
+        return f.read()
 
 
 class Funk:
@@ -130,6 +137,40 @@ class BoxTest(unittest.TestCase):
         with mock.patch.object(box.Anfrage, "client", return_value=None):
             self.api("start", status=403)
             self.assertEqual(self.http("GET", "/")[0].status, 403)
+
+    def test_https(self):
+        crt, key = box.zertifikat()
+        vorher = lesen(key)
+        self.assertEqual((box.zertifikat(), lesen(key)), ((crt, key), vorher))        # bleibt nach einem Neustart gleich
+        s = box.ServerTls(self.box, (crt, key), ("127.0.0.1", 0))
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+        tls = ssl.create_default_context(cafile=crt)
+        tls.check_hostname = False
+        port = s.server_address[1]
+        stumm = socket.create_connection(("127.0.0.1", port))                                     # schickt nichts und haelt niemanden auf
+        self.addCleanup(stumm.close)
+
+        def hin(name):
+            return tls.wrap_socket(socket.create_connection(("127.0.0.1", port), timeout=10), server_hostname=name)
+        c = http.client.HTTPSConnection("127.0.0.1", port, timeout=10, context=tls)
+        self.addCleanup(c.close)
+        c.request("GET", "/")
+        self.assertIn(b"<!doctype html>", c.getresponse().read())
+        c.request("POST", "/api/passwort", json.dumps({"passwort": "mein-passwort"}), {"X-DigiHub": "1"})
+        r = c.getresponse()
+        self.assertEqual((r.status, json.loads(r.read())), (200, {"ok": True}))
+        self.keks = r.getheader("Set-Cookie").split(";")[0]
+        self.assertTrue(self.api("start")["angemeldet"])                                          # dieselbe Anmeldung gilt auf Port 80
+        tls.check_hostname = True
+        hin("digihub-midi.local").close()
+        with self.assertRaises(ssl.SSLError):
+            hin("www.example.com")
+        with open(crt, "w") as f:
+            f.write("kaputt")
+        box.zertifikat()
+        self.assertNotEqual(lesen(key), vorher)
 
     def test_code_scannen_laedt_nur_eigenes(self):
         r, roh = self.http("GET", "/jsqr.js")

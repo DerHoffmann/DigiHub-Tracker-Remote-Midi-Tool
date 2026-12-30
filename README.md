@@ -83,7 +83,7 @@ A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a ph
 4. Join it with your phone. The setup page opens by itself, otherwise open `http://10.42.0.1`.
 5. Choose a password, scan the code in the tracker under Remote MIDI (needs a tracker version that shows it) or import its `pult.json`, then choose your Wi-Fi. The hotspot turns off.
 
-Afterwards the page is at `http://digihub-midi.local` in the same network. With a **LAN cable** the device gets its address by DHCP and the page works there, too.
+Afterwards the page is at `http://digihub-midi.local` in the same network. With a **LAN cable** the device gets its address by DHCP and the page works there, too. `https://` also works: the device creates its own certificate, so the browser shows a warning once that you have to confirm.
 
 - **Hotspot again:** if there is no network for a minute, the hotspot comes back with your own password.
 - **Password forgotten:** with a keyboard and screen, or over SSH if you turned it on, run `sudo digihub-midi --reset-password` and choose a new one. It applies to the page and the hotspot, all settings are kept *(1.11.2)*.

@@ -80,6 +80,7 @@ pruefe "Starts gezaehlt" sh -c "grep -qx 1 $R/var/lib/digihub-box/starts"
 pruefe "Handy am Hotspot mit dem Startpasswort" bis 12 handy_an digihub-setup || log 120
 echo "Hotspot: ${SSID:-}"
 pruefe "Seite" sh -c "ip netns exec handy curl -s -m 10 http://$ADR/ | grep -q 'DigiHub Midi'"
+pruefe "Seite auch mit https" bis 10 sh -c "ip netns exec handy curl -sk -m 10 https://$ADR/ | grep -q 'DigiHub Midi'"
 pruefe "Seite oeffnet sich von selbst" sh -c "ip netns exec handy curl -s -m 10 -o /dev/null -w '%{redirect_url}' --resolve captive.apple.com:80:$ADR http://captive.apple.com/hotspot-detect.html | grep -qx http://$ADR/"
 pruefe "jeder Name fuehrt zur Seite" sh -c "ip netns exec handy dig +short +time=5 @$ADR captive.apple.com | grep -qx $ADR"
 pruefe "ohne Anmeldung gesperrt" sh -c "ip netns exec handy curl -s -o /dev/null -w '%{http_code}' -H 'X-DigiHub: 1' -d '{}' http://$ADR/api/stand | grep -qx 401"
