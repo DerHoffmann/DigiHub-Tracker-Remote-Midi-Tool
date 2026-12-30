@@ -13,8 +13,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pult import ansicht, anzeige, box, einrichten, konfig  # noqa: E402
+from pult import ansicht, anzeige, box, einrichten, konfig, web  # noqa: E402
 
+QR = (('http://10.42.0.1', 21, '5871ac98a18da2f9'), ('http://192.168.178.100:8080', 25, '949e8933cfbab260'), ('WIFI:T:WPA;S:DigiHub-Midi-AB12;P:digihub-setup;;', 29, '6b550347ced16350'))
 GUT = '{"ip": "10.0.0.7", "port": 8101, "schluessel": "geheim-1", "name": "Saal"}'
 
 
@@ -70,7 +71,7 @@ class BoxTest(unittest.TestCase):
         d = self.d = tempfile.mkdtemp(prefix="dh_box_")
         for p in (mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": os.path.join(d, "pult")}), mock.patch.multiple(box, ORDNER=d, STARTS=os.path.join(d, "starts"),
                   STARTS_JETZT=os.path.join(d, "jetzt"), STAND=os.path.join(d, "stand.json")), mock.patch.object(einrichten, "_systemctl"),
-                  mock.patch.object(box.time, "sleep"), mock.patch.object(box, "aktiv", return_value=False)):
+                  mock.patch.multiple(web, CONF=os.path.join(d, "midi.conf"), LAUF=os.path.join(d, "web")), mock.patch.object(box.time, "sleep"), mock.patch.object(box, "aktiv", return_value=False)):
             p.start()
             self.addCleanup(p.stop)
         self.funk, self.keks = Funk(), ""
@@ -372,6 +373,117 @@ class BoxTest(unittest.TestCase):
         self.assertNotIn("mein-passwort", " ".join(texte))
         self.assertEqual((self.api("display", {"typ": "x"}), self.api("display", {"typ": "sh1106"})), ({"fehler": "speichern"}, {"ok": True}))
         self.assertEqual(self.api("stand")["display"], "sh1106")
+
+    # ---------------------------------------------------- Web-Port, Begruessung, QR-Code
+    def conf(self, text):
+        with open(web.CONF, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_ports_aus_der_datei(self):
+        normal = {"http": 80, "https": 443}
+        self.assertEqual(web.gewuenscht(), normal)
+        for text, soll in (("WEB_PORT=8088\n", {"http": 8088, "https": 443}), ("# WEB_PORT=1\n WEB_PORT = \"81\" # x\nHTTPS_PORT=444", {"http": 81, "https": 444}),
+                           ("WEB_PORT=abc\nHTTPS_PORT=70000", normal), ("WEB_PORT=0", normal), ("WEB_PORT=443", normal), ("\x00", normal)):
+            self.conf(text)
+            self.assertEqual(web.gewuenscht(), soll, text)
+        web.speichern({"http": 8088, "https": 8444})
+        self.assertEqual(web.gewuenscht(), {"http": 8088, "https": 8444})
+
+    def test_belegter_port(self):
+        besetzt = {80, 443, 8080, 8443}
+
+        def bauen(p):
+            if p in besetzt:
+                raise OSError(web.errno.EADDRINUSE, "belegt")
+            return f"s{p}"
+        with self.assertLogs(level="WARNING"):
+            self.assertEqual((web.oeffnen("http", bauen), web.oeffnen("https", bauen)), (("s8081", 8081), ("s8444", 8444)))
+        self.conf("WEB_PORT=8088")
+        self.assertEqual(web.oeffnen("http", bauen), ("s8088", 8088))
+        besetzt = {80}
+        self.conf("")
+        with mock.patch.object(web.time, "sleep", side_effect=lambda s: besetzt.clear()):          # kurz nach einem Neustart: abwarten, nicht ausweichen
+            self.assertEqual(web.oeffnen("http", bauen), ("s80", 80))
+        with self.assertRaises(OSError):
+            web.oeffnen("http", mock.Mock(side_effect=OSError(web.errno.EINVAL, "anderer Fehler")))
+
+    def test_anderer_port_ueberall(self):
+        self.box.ports = {"http": 8080, "https": 8443}
+        self.einrichten()
+        self.assertEqual(self.api("stand")["adresse"], "http://digihub-midi.local:8080")
+        with mock.patch.object(box.Anfrage, "client", return_value=ipaddress.ip_address("10.42.0.9")):
+            r, _ = self.http("GET", "/hotspot-detect.html", Host="captive.apple.com")
+        self.assertEqual((r.status, r.getheader("Location")), (302, "http://10.42.0.1:8080/"))
+        self.funk.lan = True
+        zeilen = [z[1] for z in anzeige.inhalt(*self.box.anzeige())]
+        self.assertIn("192.168.1.50:8080", zeilen)
+        self.assertIn("http://10.42.0.1:8080", [z[1] for z in anzeige.inhalt({"hotspot": "x", "port": 8080}, {})])
+        self.assertLessEqual(max(map(len, ("http://10.42.0.1:8080", "192.168.178.100:8080"))), 21)          # breiter ist das Display nicht
+
+    def test_begruessung(self):
+        alle = {"http": 80, "https": 443}
+        qr, z = web.begruessung({"hotspot": "DigiHub-Midi-AB12"}, alle, True, "digihub-setup")
+        self.assertEqual(qr, "WIFI:T:WPA;S:DigiHub-Midi-AB12;P:digihub-setup;;")
+        self.assertIn("http://10.42.0.1", " ".join(z))
+        self.assertEqual(web.begruessung({"hotspot": "DigiHub-Midi-AB12"}, alle)[0], "http://10.42.0.1")
+        qr, z = web.begruessung({"lan": "192.168.1.50", "hotspot": "H"}, {"http": 8080, "https": 443}, False, "digihub-setup")
+        self.assertEqual(qr, "http://192.168.1.50:8080")
+        self.assertIn("Port 80 is used by another program, the page runs on 8080", " ".join(z))
+        self.assertEqual(web.begruessung({}, alle)[0], "")
+        self.assertEqual(web.DE.keys(), web.EN.keys())
+
+    def test_begruessung_zeigt_nie_das_eigene_passwort(self):
+        self.netz.schritt()
+        with mock.patch.object(box, "ausfuehren") as rufe:
+            self.box.gruss()
+            self.box.gruss()                                          # nichts Neues: der Monitor wird nicht noch einmal gezeichnet
+            rufe.assert_called_once_with("agetty", "--reload")
+            self.assertIn("digihub-setup", web.lesen("motd"))
+            self.api("passwort", {"passwort": "mein-passwort"})
+            self.netz.hotspot_an()
+            self.box.gruss()
+        for name in ("motd", "issue"):
+            self.assertIn("10.42.0.1", web.lesen(name))
+            self.assertNotIn("mein-passwort", web.lesen(name))
+            self.assertNotIn("digihub-setup", web.lesen(name))
+        self.assertTrue(web.lesen("issue").isascii())                 # die Schrift am Monitor kann nicht jedes Zeichen
+
+    def test_qr_code(self):
+        """Muster einmal mit dem Leser der Einrichtungsseite (jsqr.js) geprueft, fuer alle Laengen von 1 bis 106 Zeichen"""
+        import hashlib
+        for text, groesse, summe in QR:
+            m = web.qr_code(text)
+            self.assertEqual((len(m), hashlib.sha256("".join("01"[x] for z in m for x in z).encode()).hexdigest()[:16]), (groesse, summe))
+        self.assertRaises(ValueError, web.qr_code, "x" * 107)
+        breit = web.qr_zeichnen(web.qr_code("x"), leerzeichen=True).split("\n")
+        self.assertEqual((len(breit), {box.re.sub("\033\\[[0-9]+m", "", z) for z in breit}), (25, {" " * 50}))
+        self.assertEqual({len(z) for z in web.qr_zeichnen(web.qr_code("x")).split("\n")}, {25 + len("\033[30;107m\033[0m")})
+
+    def ports_dialog(self, *eingaben, belegt=()):
+        """-> (Texte der Fragen mit Vorschlag, Hinweise)"""
+        d, rest, fragen, hinweise = mock.Mock(), list(eingaben), [], []
+        d.eingabe = lambda titel, text, wert: (fragen.append((text, wert)), rest.pop(0) or wert)[1]
+        d.hinweis = lambda titel, text: hinweise.append(text)
+        with mock.patch.object(web, "frei", side_effect=lambda p: p not in belegt), mock.patch.object(einrichten, "web_warten", side_effect=web.gewuenscht), \
+                mock.patch.object(einrichten, "_systemctl", return_value=True):
+            einrichten.web_ports_fragen(d, einrichten.EN, lambda *a: (0, 'LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=7,fd=6))\n'))
+        self.assertEqual(rest, [])
+        return fragen, hinweise
+
+    def test_ports_fragen(self):
+        fragen, _ = self.ports_dialog("", "")
+        self.assertEqual(([w for _, w in fragen], web.gewuenscht()), (["80", "443"], {"http": 80, "https": 443}))
+        fragen, hinweise = self.ports_dialog("", "", belegt={80, 8080})
+        self.assertIn("Port 80 is in use (by nginx). Suggestion: 8081", fragen[0][0])
+        self.assertEqual(web.gewuenscht(), {"http": 8081, "https": 443})
+        self.assertIn("http://digihub-midi.local:8081", hinweise[-1])
+        _, hinweise = self.ports_dialog("abc", "80", "9000", "9000", "9443", belegt={80})
+        self.assertEqual(web.gewuenscht(), {"http": 9000, "https": 9443})
+        self.assertEqual(hinweise[0], einrichten.EN["f_port"])
+        self.assertIn("Port 80 is in use", hinweise[1])
+        self.assertEqual(hinweise[2], einrichten.EN["web_gleich"])
+        web.ablegen("ports.json", '{"http": 9000, "https": 9443}')
+        self.assertEqual([w for _, w in self.ports_dialog("", "", belegt={9000, 9443})[0]], ["9000", "9443"])          # die eigenen zaehlen nicht als belegt
 
     def test_display_dimmt_nach_3_minuten(self):
         netz, pult, oled = {"lan": "192.168.1.50", "wlan": "", "hotspot": ""}, {"zustand": "verbunden", "raum": "1", "geraet": "APC"}, mock.Mock()

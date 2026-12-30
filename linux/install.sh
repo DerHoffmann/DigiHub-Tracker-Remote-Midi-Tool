@@ -12,6 +12,8 @@
 #   sudo sh install.sh --remove      remove service and program
 # Afterwards:  sudo digihub-midi     change settings, status, autostart, update
 #              sudo digihub-midi --reset-password     Raspberry Pi image: new password for the setup page and the hotspot
+#              sudo digihub-midi --web-port           Raspberry Pi image: other port for the setup page, also in /etc/digihub-midi.conf
+#              sudo digihub-midi --qr                 Raspberry Pi image: address and QR code of the setup page
 set -e
 [ "$(id -u)" = 0 ] || { echo "Please run with sudo: sudo sh install.sh"; exit 1; }
 NAME=DigiHub-Tracker-Remote-Midi-Tool
@@ -36,6 +38,10 @@ case "$1" in
     --reset-password)
         [ -x "$ZIEL/digihub-pult" ] || { echo "The program is not installed."; exit 1; }
         exec "$ZIEL/digihub-pult" --reset-password;;
+    --web-port|--qr)
+        [ -x "$ZIEL/digihub-pult" ] || { echo "The program is not installed."; exit 1; }
+        [ "$1" = --qr ] && exec "$ZIEL/digihub-pult" --web-info
+        exec "$ZIEL/digihub-pult" --web-port;;
     --setup|--update|--menu) MODUS="$1";;
     "") ;;
     -*) echo "Unknown option: $1"; exit 1;;
@@ -127,3 +133,4 @@ if [ -d /usr/local/lib/digihub-box ]; then systemctl restart digihub-box; fi
 sleep 2
 if systemctl is-active -q digihub-pult; then echo "Done, the service is running."; else echo "The service is not running. More about it: journalctl -u digihub-pult -n 30"; fi
 echo "Change settings, status, update: sudo digihub-midi"
+if [ -d /usr/local/lib/digihub-box ] && [ -t 1 ]; then "$ZIEL/digihub-pult" --web-info fragen || true; fi          # QR code for the phone

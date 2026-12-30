@@ -10,6 +10,8 @@ ExecStart=/opt/digihub-pult/digihub-pult --box
 Restart=always
 RestartSec=3
 UMask=0077
+RuntimeDirectory=digihub-web
+RuntimeDirectoryMode=0755
 ProtectHome=yes
 PrivateTmp=yes
 

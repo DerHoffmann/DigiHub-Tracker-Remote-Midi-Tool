@@ -20,7 +20,7 @@ import threading
 import time
 import urllib.request
 
-from pult import PULT_VERSION, ansicht, anzeige, einrichten, konfig, update
+from pult import PULT_VERSION, ansicht, anzeige, einrichten, konfig, update, web
 
 ORDNER = os.environ.get("DIGIHUB_BOX_ORDNER", "/var/lib/digihub-box")
 STARTS = os.path.join(ORDNER, "starts")                    # zaehlt linux/box/starts.sh ganz frueh beim Hochfahren
@@ -29,9 +29,10 @@ STAND = os.environ.get("DIGIHUB_BOX_STAND", "/run/digihub-pult/stand.json")
 UPDATE_LOG = "/run/digihub-update.log"
 SCHIRM, SCHIRM_EINBAU = "digihub-schirm", "digihub-schirm-einbau"
 STARTPASSWORT = "digihub-setup"
-HOTSPOT_IP, HOTSPOT_NETZ = "10.42.0.1", ipaddress.ip_network("10.42.0.0/24")
+HOTSPOT_IP, HOTSPOT_NETZ = web.HOTSPOT_IP, ipaddress.ip_network("10.42.0.0/24")
 HOTSPOT, WLAN, WLAN_NEU = "digihub-hotspot", "digihub-wlan", "digihub-wlan-neu"
-ADRESSE = "http://digihub-midi.local"
+RECHNER = "digihub-midi.local"
+GRUSS_S = 5.0              # so oft wird der Text fuer Terminal und Monitor geprueft
 
 RETTUNG_AB = 3             # so viele kurze Starts hintereinander
 LANG_GENUG_S = 60.0        # danach zaehlt ein Start nicht mehr als kurz
@@ -374,6 +375,7 @@ class Box:
         self.netz = netz or Netz(self.ablage)
         self.sitzungen, self.falsch, self.gesperrt_bis = {}, 0, 0.0
         self.sperre = threading.Lock()
+        self.ports = {"http": 80}                          # wo die Seite wirklich laeuft
 
     # Anmeldung
     def offen(self, ip):
@@ -416,7 +418,7 @@ class Box:
     def stand(self):
         c, pult = konfig.laden(), pult_stand()
         return {"version": PULT_VERSION, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult, "profil": c["profil"], "titel": konfig.titel(),
-                "netz": self.netz.stand(), "laender": LAENDER, "adresse": ADRESSE, "update": aktiv("digihub-update"), "display": self.ablage.display, "schirm": self.schirm_stand()}
+                "netz": self.netz.stand(), "laender": LAENDER, "adresse": web.adresse(RECHNER, self.ports["http"]), "update": aktiv("digihub-update"), "display": self.ablage.display, "schirm": self.schirm_stand()}
 
     def tracker(self, d):
         alt = konfig.laden()
@@ -508,7 +510,28 @@ class Box:
 
     def anzeige(self):
         """Fuer das Display. Das Startpasswort nur, solange der Hotspot es wirklich benutzt"""
-        return self.netz.stand(), pult_stand(), (konfig.sprache() or self.ablage.d.get("sprache", "de")) == "de", STARTPASSWORT if self.netz.hotspot_start else ""
+        return {**self.netz.stand(), "port": self.ports["http"]}, pult_stand(), self.deutsch(), self.startpasswort()
+
+    def deutsch(self):
+        return (konfig.sprache() or self.ablage.d.get("sprache", "de")) == "de"
+
+    def startpasswort(self):
+        return STARTPASSWORT if self.netz.hotspot_start else ""
+
+    def gruss(self):
+        """Adresse und QR-Code fuer die Anmeldung am Monitor (issue) und im Terminal (motd)"""
+        qr, zeilen = web.begruessung(self.netz.stand(), self.ports, self.deutsch(), self.startpasswort())
+        web.ablegen("motd", web.bild(qr, zeilen))
+        if web.ablegen("issue", web.bild(qr, zeilen, monitor=True)):
+            ausfuehren("agetty", "--reload")               # zeichnet neu, solange sich dort niemand anmeldet
+
+    def gruessen(self):
+        while True:
+            try:
+                self.gruss()
+            except Exception:                              # nur Anzeige, darf die Seite nie stoeren
+                logging.exception("Welcome text")
+            time.sleep(GRUSS_S)
 
     def neustart(self):
         starts_loeschen()                                  # soll nicht als kurzer Start zaehlen
@@ -606,7 +629,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             return self.antwort(403)
         if not self.host_ok() or self.path.split("?")[0] not in ("/", "/jsqr.js"):
             # am Hotspot fuehrt jede Adresse hierher, so oeffnet das Handy die Seite von selbst
-            return self.antwort(302, Location=f"http://{HOTSPOT_IP}/") if ip in HOTSPOT_NETZ else self.antwort(404)
+            return self.antwort(302, Location=web.adresse(HOTSPOT_IP, self.server.box.ports["http"]) + "/") if ip in HOTSPOT_NETZ else self.antwort(404)
         if self.path.startswith("/jsqr.js"):                    # liest den Code aus dem Foto, erst beim Scannen geladen
             with open(ressource("jsqr.js"), "rb") as f:
                 return self.antwort(200, f.read(), "text/javascript")
@@ -736,13 +759,23 @@ def zertifikat(lauf=ausfuehren):
 
 
 def https_starten(box):
-    """Klappt es nicht, bleibt die Seite auf Port 80"""
+    """Klappt es nicht, bleibt die Seite ohne https"""
     try:
-        s = ServerTls(box, zertifikat())
+        zert = zertifikat()
+        s, port = web.oeffnen("https", lambda p: ServerTls(box, zert, ("0.0.0.0", p)))
     except OSError as exc:
         return logging.warning("https: %s", exc)
-    logging.info("Web interface on port 443, too")
+    box.ports = {**box.ports, "https": port}
+    ports_ablegen(box)
+    logging.info("Web interface on port %d, too", port)
     s.serve_forever()
+
+
+def ports_ablegen(box):
+    try:
+        web.ablegen("ports.json", json.dumps(box.ports))
+    except OSError as exc:
+        logging.warning("Ports: %s", exc)
 
 
 def stand_schreiben(pult, ordner, alt=None):
@@ -766,6 +799,10 @@ def starten():
     box = Box()
     threading.Thread(target=box.netz.ueberwachen, daemon=True).start()
     threading.Thread(target=anzeige.Anzeige(box.anzeige, lambda: box.ablage.display).laufen, daemon=True).start()
+    s, port = web.oeffnen("http", lambda p: Server(box, ("0.0.0.0", p)))
+    box.ports = {"http": port}
+    ports_ablegen(box)
     threading.Thread(target=https_starten, args=(box,), daemon=True).start()
-    logging.info("Web interface on port 80, version %s", PULT_VERSION)
-    Server(box).serve_forever()
+    threading.Thread(target=box.gruessen, daemon=True).start()
+    logging.info("Web interface on port %d, version %s", port, PULT_VERSION)
+    s.serve_forever()

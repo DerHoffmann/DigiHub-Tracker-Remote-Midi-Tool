@@ -115,7 +115,7 @@ class AnsichtTest(unittest.TestCase):
 
     def test_ip_adresse_auf_der_hinweisseite(self):
         netz = ["2: eth0    inet 192.168.1.50/24 brd 192.168.1.255 scope global dynamic eth0\n3: wlan0    inet 10.42.0.1/24 brd 10.42.0.255 scope global wlan0\n"]
-        wo = ansicht.Adressen("http://digihub-midi.local", lambda *a, zeit: (0, netz[0]))
+        wo = ansicht.Adressen(lambda: "http://digihub-midi.local", lambda *a, zeit: (0, netz[0]))
         self.c["ip"], f = "", self.f
         a = ansicht.Ansicht(f, lambda: dict(self.c), einrichten=wo)
         a.schritt()

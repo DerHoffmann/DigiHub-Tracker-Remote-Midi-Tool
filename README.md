@@ -85,6 +85,8 @@ A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a ph
 
 Afterwards the page is at `http://digihub-midi.local` in the same network. With a **LAN cable** the device gets its address by DHCP and the page works there, too. `https://` also works: the device creates its own certificate, so the browser shows a warning once that you have to confirm.
 
+- **QR code** *(1.16)*: a monitor on the HDMI output shows the address and a QR code before the login, the terminal shows them after the login. While the hotspot runs with the start password, the code joins your phone to it, otherwise it opens the page. Again at any time: `sudo digihub-midi --qr`. Your own password is never shown.
+- **Port 80 or 443 already in use** *(1.16)*: the page then takes the next free port from 8080 (https: 8443) and shows it on the monitor, in the terminal and on the small display. `sudo digihub-midi --web-port` checks the ports, suggests a free one and saves your choice. The ports are in `/etc/digihub-midi.conf` (`WEB_PORT`, `HTTPS_PORT`); after editing the file run `sudo systemctl restart digihub-box`.
 - **Hotspot again:** if there is no network for a minute, the hotspot comes back with your own password.
 - **Password forgotten:** with a keyboard and screen, or over SSH if you turned it on, run `sudo digihub-midi --reset-password` and choose a new one. It applies to the page and the hotspot, all settings are kept *(1.11.2)*.
 - **Without a terminal:** unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password `digihub-setup` and lets you choose a new password. Your settings are kept.

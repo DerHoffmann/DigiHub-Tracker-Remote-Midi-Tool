@@ -61,9 +61,9 @@ def malen(zeilen, versatz=0):
 
 def inhalt(netz, pult, deutsch=True, startpasswort=""):
     """Was gerade wichtig ist. startpasswort: nur wenn es am Hotspot gilt, das eigene Passwort steht nie auf dem Display"""
-    t = DE if deutsch else EN
+    t, port = DE if deutsch else EN, netz.get("port", 80)
     if netz.get("hotspot"):
-        z = [(0, "HOTSPOT", True), (3, netz["hotspot"], False), (4, "PW: " + (startpasswort or t["eigenes"]), False), (6, "http://10.42.0.1", False)]
+        z = [(0, "HOTSPOT", True), (3, netz["hotspot"], False), (4, "PW: " + (startpasswort or t["eigenes"]), False), (6, "http://10.42.0.1" + (f":{port}" if port != 80 else ""), False)]
         return z + ([(7, "LAN " + netz["lan"], False)] if netz.get("lan") else [])
     zustand = pult.get("zustand") if pult.get("zustand") in ("verbunden", "getrennt", "abgelehnt", "leer") else "start"
     da = netz.get("lan") or netz.get("wlan")
@@ -74,9 +74,9 @@ def inhalt(netz, pult, deutsch=True, startpasswort=""):
         z.append((3, t[zustand + "2"], False))
     z.append((4, f"{t['pult']}: {pult.get('geraet') or t['keins']}", False))
     if netz.get("lan"):
-        z.append((6, "LAN  " + netz["lan"], False))
+        z.append((6, "LAN  " + netz["lan"] if port == 80 else f"{netz['lan']}:{port}", False))          # mit Port passt "LAN" nicht mehr davor
     if netz.get("wlan"):
-        z.append((7, f"{t['wlan']} {netz['wlan']}", False))
+        z.append((7, f"{t['wlan']} {netz['wlan']}" if port == 80 else f"{netz['wlan']}:{port}", False))
     return z
 
 

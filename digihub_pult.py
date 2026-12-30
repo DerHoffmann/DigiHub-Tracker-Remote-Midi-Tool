@@ -50,6 +50,8 @@ def main():
     p.add_argument("--box", action="store_true", help=argparse.SUPPRESS)          # Weboberflaeche im Raspberry-Pi-Image
     p.add_argument("--screen", action="store_true", help=argparse.SUPPRESS)       # Raum-Ansicht am HDMI-Anschluss, laeuft in cage
     p.add_argument("--reset-password", dest="neues_passwort", action="store_true", help="Raspberry Pi image: new password for the setup page and the hotspot")
+    p.add_argument("--web-port", dest="web_port", action="store_true", help="Raspberry Pi image: change the port of the setup page")
+    p.add_argument("--web-info", dest="web_info", nargs="?", const="zeigen", choices=("zeigen", "fragen"), help=argparse.SUPPRESS)          # QR-Code und Adresse; fragen: am Ende von install.sh
     p.add_argument("--menu", action="store_true", help="Linux: change settings, status, autostart")
     a = p.parse_args()
     if a.setup or a.menu:
@@ -57,6 +59,11 @@ def main():
             sys.exit("Only for Linux. Please use the window.")
         from pult import einrichten
         sys.exit(einrichten.starten(lambda: midi_oeffnen().geraete(), menue=a.menu))
+    if a.web_port or a.web_info:
+        from pult import einrichten
+        if FENSTER or not os.path.isdir(einrichten.BOX):
+            sys.exit("Only for the Raspberry Pi image. There is no setup page elsewhere.")
+        sys.exit(einrichten.web_zeigen(a.web_info == "fragen") if a.web_info else einrichten.web_port_aendern())
     if a.neues_passwort:
         if FENSTER or not os.path.isdir("/usr/local/lib/digihub-box"):
             sys.exit("Only for the Raspberry Pi image. There is no password elsewhere.")

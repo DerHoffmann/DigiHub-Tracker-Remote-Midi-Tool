@@ -7,8 +7,9 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
-from pult import PULT_VERSION, kern, konfig
+from pult import PULT_VERSION, kern, konfig, web
 
 DIENST, BENUTZER, GRUPPE = "digihub-pult", "digihub-pult", "audio"
 TITEL = "DigiHub-Tracker-Remote-Midi-Tool"
@@ -31,6 +32,10 @@ DE = {
     "menue": "Was möchtest du tun?", "m1": "Verbindung und MIDI-Pult einrichten", "m2": "Status ansehen", "m3": "Autostart ausschalten", "m3b": "Autostart einschalten",
     "m4": "Nach Update suchen und einspielen", "m5": "Profil wechseln (jetzt Profil {})", "p": "Profil {}: {}", "p2": "Welches Profil soll benutzt werden? Jedes hat eine eigene Adresse und einen eigenen Schlüssel.", "spr": "Automatisch, wie das System", "p_leer": "noch nicht eingerichtet", "ende": "Beenden", "an": "an", "aus": "aus",
     "status": "Version: {}\nDienst: {}\nAutostart: {}\nProfil: {}\nTracker: {}\nMIDI-Pult: {}\n\nProtokoll ansehen: journalctl -u digihub-pult -f",
+    "web": "Web-Port", "m7": "Web-Port der Einrichtungsseite ändern (jetzt {})", "m8": "QR-Code und Adresse der Einrichtungsseite anzeigen",
+    "web_http": "Auf welchem Port soll die Einrichtungsseite laufen (http)? Üblich ist 80.", "web_https": "Und verschlüsselt (https)? Üblich ist 443.",
+    "web_belegt": "Port {} ist belegt{}. Vorschlag: {}", "web_belegt2": "Port {} ist belegt{}. Bitte einen anderen wählen.", "web_von": " (von {})", "web_gleich": "Die beiden Ports müssen verschieden sein.",
+    "web_gut": "Gespeichert. Die Einrichtungsseite ist jetzt hier:\n\n{}", "web_weg": "Gespeichert, aber die Einrichtungsseite läuft nicht. Mehr dazu:\njournalctl -u digihub-box -n 30",
     "d_an": "läuft", "d_aus": "läuft nicht", "s_gut": "verbunden, Raum {}", "s_abgelehnt": "Schlüssel abgelehnt", "s_weg": "nicht erreichbar", "s_kein": "keins gefunden",
 }
 EN = {
@@ -51,6 +56,10 @@ EN = {
     "menue": "What would you like to do?", "m1": "Set up connection and MIDI desk", "m2": "Show status", "m3": "Turn autostart off", "m3b": "Turn autostart on",
     "m4": "Check for an update and install it", "m5": "Switch profile (now profile {})", "p": "Profile {}: {}", "p2": "Which profile should be used? Each has its own address and key.", "spr": "Automatic, same as the system", "p_leer": "not set up yet", "ende": "Quit", "an": "on", "aus": "off",
     "status": "Version: {}\nService: {}\nAutostart: {}\nProfile: {}\nTracker: {}\nMIDI desk: {}\n\nView the log: journalctl -u digihub-pult -f",
+    "web": "Web port", "m7": "Change the web port of the setup page (now {})", "m8": "Show QR code and address of the setup page",
+    "web_http": "Which port should the setup page use (http)? Usually 80.", "web_https": "And encrypted (https)? Usually 443.",
+    "web_belegt": "Port {} is in use{}. Suggestion: {}", "web_belegt2": "Port {} is in use{}. Please choose another one.", "web_von": " (by {})", "web_gleich": "The two ports must be different.",
+    "web_gut": "Saved. The setup page is now here:\n\n{}", "web_weg": "Saved, but the setup page is not running. More about it:\njournalctl -u digihub-box -n 30",
     "d_an": "running", "d_aus": "not running", "s_gut": "connected, room {}", "s_abgelehnt": "key rejected", "s_weg": "not reachable", "s_kein": "none found",
 }
 
@@ -103,7 +112,7 @@ class Dialog:
     def auswahl(self, titel, text, punkte, vorwahl=""):
         """punkte: [(Kennung, Text)]"""
         a = [x for p in punkte for x in p]
-        return self._eingabe("--notags", *(("--default-item", vorwahl) if vorwahl else ()), "--menu", text, "18", "70", "8", "--", *a, titel=titel)
+        return self._eingabe("--notags", *(("--default-item", vorwahl) if vorwahl else ()), "--menu", text, "20", "76", "9", "--", *a, titel=titel)
 
     def frage(self, titel, text):
         code, _ = self._los("--yesno", text, "16", "70", titel=titel)
@@ -159,6 +168,13 @@ def _dem_dienst_geben():
                 shutil.chown(n, BENUTZER, GRUPPE)
         except LookupError:                                         # ohne Installation gibt es den Benutzer nicht
             pass
+
+
+def _umlaute():
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error:                                            # ueber SSH oft: Sprache gewuenscht, aber hier nicht eingerichtet
+        os.environ["LC_ALL"] = "C.UTF-8"                            # sonst sind Umlaute und Rahmen kaputt
 
 
 def fragen(d, t, cfg, geraete):
@@ -221,6 +237,93 @@ def profil_fragen(d, t):
     return True
 
 
+# ---------------------------------------------------------------- Einrichtungsseite im Raspberry-Pi-Image
+BOX = "/usr/local/lib/digihub-box"
+
+
+def _lauf(*a):
+    r = subprocess.run(a, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=umgebung())
+    return r.returncode, r.stdout.decode("utf-8", "replace")
+
+
+def web_warten(sekunden=20, art="motd"):
+    """Bis die Seite laeuft und ihr Text da ist"""
+    ende = time.monotonic() + sekunden
+    while not (web.ports_jetzt() and web.lesen(art)) and time.monotonic() < ende:
+        time.sleep(0.5)
+    return web.ports_jetzt()
+
+
+def web_ports_fragen(d, t, lauf=_lauf):
+    """Fragt beide Ports, prueft, ob sie frei sind, und schlaegt sonst einen freien vor"""
+    jetzt, neu = web.ports_jetzt(), {}
+    for art, wunsch in web.gewuenscht().items():
+        def belegt(p):
+            return p not in jetzt.values() and not web.frei(p)          # die eigenen zaehlen nicht
+
+        def von(p):
+            name = web.wer(p, lauf)
+            return t["web_von"].format(name) if name else ""
+        text, wert = t["web_" + art], wunsch
+        if belegt(wunsch):
+            wert = jetzt.get(art) or web.vorschlag(art, neu.values()) or wunsch          # laeuft sie schon auf einem Ersatz, dann der
+            text = t["web_belegt"].format(wunsch, von(wunsch), wert) + "\n\n" + text
+        while True:
+            try:
+                p = konfig.pruefen("x", d.eingabe(t["web"], text, str(wert)).strip())[1]
+            except ValueError:
+                d.hinweis(t["web"], t["f_port"])
+                continue
+            if p in neu.values():
+                d.hinweis(t["web"], t["web_gleich"])
+            elif belegt(p):
+                d.hinweis(t["web"], t["web_belegt2"].format(p, von(p)))
+            else:
+                break
+        neu[art] = p
+    web.speichern(neu)
+    for name in ("ports.json", "motd"):                             # sonst zaehlte noch der alte Stand
+        try:
+            os.remove(os.path.join(web.LAUF, name))
+        except OSError:
+            pass
+    ok = _systemctl("restart", "digihub-box") and web_warten()
+    d.hinweis(t["web"], t["web_gut"].format("\n".join(web.adresse("digihub-midi.local", ok[a], a) for a in ok)) if ok else t["web_weg"])
+
+
+
+def web_port_aendern():
+    """sudo digihub-midi --web-port"""
+    t = texte()
+    _umlaute()
+    try:
+        web_ports_fragen(Dialog(t), t)
+    except Abbruch:
+        return 3
+    except OSError as exc:
+        print(f"The ports can also be set in {web.CONF} ({exc}).", file=sys.stderr)
+        return 4
+    return web_zeigen()
+
+
+def web_zeigen(fragen=False):
+    """QR-Code und Adresse ausgeben. fragen: am Ende der Installation, wenn ein Port belegt ist, gleich einen anderen waehlen lassen"""
+    _umlaute()
+    ports, wunsch = web_warten(), web.gewuenscht()
+    if fragen and any(p != wunsch[a] for a, p in ports.items()):
+        t = texte()
+        try:
+            web_ports_fragen(Dialog(t), t)
+        except (Abbruch, OSError):                                  # die Seite laeuft ja schon auf dem Ersatz
+            pass
+        web_warten()
+    text = web.lesen("motd")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    print(text or "The setup page is not running. More about it: journalctl -u digihub-box -n 30")
+    return 0 if text else 1
+
+
 def status(t, geraete, senden=None):
     cfg = konfig.laden()
     art, antwort = pruefen(cfg, senden) if cfg["ip"] else ("weg", {})
@@ -235,10 +338,7 @@ def status(t, geraete, senden=None):
 def starten(geraete, menue=False):
     """-> Rueckgabewert des Programms. 10 = das Script soll jetzt ein Update holen"""
     t = texte()
-    try:
-        locale.setlocale(locale.LC_ALL, "")
-    except locale.Error:                                            # ueber SSH oft: Sprache gewuenscht, aber hier nicht eingerichtet
-        os.environ["LC_ALL"] = "C.UTF-8"                            # sonst sind Umlaute und Rahmen kaputt
+    _umlaute()
     d = Dialog(t)
     try:
         if not menue:
@@ -246,7 +346,7 @@ def starten(geraete, menue=False):
             return 0
         while True:
             an = _systemctl("is-enabled", DIENST)
-            wahl = d.auswahl(TITEL, t["menue"], [("1", t["m1"]), ("5", t["m5"].format(konfig.laden()["profil"])), ("2", t["m2"]), ("3", t["m3" if an else "m3b"]), ("4", t["m4"]), ("6", "Sprache / Language"), ("0", t["ende"])])
+            wahl = d.auswahl(TITEL, t["menue"], [("1", t["m1"]), ("5", t["m5"].format(konfig.laden()["profil"])), ("2", t["m2"]), ("3", t["m3" if an else "m3b"]), ("4", t["m4"]), *([("7", t["m7"].format(web.ports_jetzt().get("http") or web.gewuenscht()["http"])), ("8", t["m8"])] if os.path.isdir(BOX) else []), ("6", "Sprache / Language"), ("0", t["ende"])])
             if wahl in ("1", "5"):
                 vorher = konfig.laden()["profil"]
                 try:
@@ -265,6 +365,14 @@ def starten(geraete, menue=False):
                 s = d.auswahl(TITEL, "Sprache / Language", [("auto", t["spr"]), ("de", "Deutsch"), ("en", "English")], konfig.sprache() or "auto")
                 sprache_setzen(wahl="" if s == "auto" else s)
                 t = d.t = texte()
+            elif wahl == "7":
+                try:
+                    web_ports_fragen(d, t)
+                except Abbruch:
+                    continue
+            elif wahl == "8":
+                web_zeigen()
+                return 0                                            # der Code bleibt im Terminal stehen
             elif wahl == "3":
                 _systemctl("disable" if an else "enable", DIENST)
             else:

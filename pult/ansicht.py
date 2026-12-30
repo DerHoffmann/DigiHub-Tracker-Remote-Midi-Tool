@@ -293,10 +293,10 @@ class Leitung:
 
 
 class Adressen:
-    """Name und IPv4-Adressen des Pi (Kabel, WLAN, Hotspot) fuer die Hinweisseite. Alle paar Sekunden neu, das Netz kommt oft erst spaeter"""
+    """Adresse der Seite (name() liefert sie mit Port) und IPv4-Adressen des Pi (Kabel, WLAN, Hotspot) fuer die Hinweisseite. Alle paar Sekunden neu, das Netz kommt oft erst spaeter"""
 
     def __init__(self, name, lauf):
-        self.name, self.lauf, self.text, self._naechste = name, lauf, name, 0.0
+        self.name, self.lauf, self.text, self._naechste = name, lauf, "", 0.0
 
     def __call__(self):
         jetzt = time.monotonic()
@@ -304,13 +304,14 @@ class Adressen:
             self._naechste = jetzt + PRUEFEN_S
             code, text = self.lauf("ip", "-4", "-o", "addr", "show", "scope", "global", zeit=5)
             ips = re.findall(r"\binet ([\d.]+)", text) if code == 0 else []
-            self.text = " · ".join((self.name, *(["IPv4: " + ", ".join(dict.fromkeys(ips))] if ips else [])))
+            self.text = " · ".join((self.name(), *(["IPv4: " + ", ".join(dict.fromkeys(ips))] if ips else [])))
         return self.text
 
 
 def am_hdmi(befehl=("/usr/bin/python3", BILD)):
     import signal
-    from pult.box import ADRESSE, ausfuehren, pult_stand
+    from pult import web
+    from pult.box import RECHNER, ausfuehren, pult_stand
 
     def laden():
         """Jedes Mal neu lesen: Profil, PIN und Wahl aendert die Seite zum Einrichten"""
@@ -325,6 +326,6 @@ def am_hdmi(befehl=("/usr/bin/python3", BILD)):
         os.replace(STAND + ".tmp", STAND)
 
     deutsch = konfig.deutsch_ohne_fenster()
-    a = Ansicht(Leitung((*befehl, "de" if deutsch else "en")), laden, einrichten=Adressen(ADRESSE, ausfuehren), melden=melden)
+    a = Ansicht(Leitung((*befehl, "de" if deutsch else "en")), laden, einrichten=Adressen(lambda: web.adresse(RECHNER, web.ports_jetzt().get("http", 80)), ausfuehren), melden=melden)
     signal.signal(signal.SIGTERM, lambda *_: a.ende.set())
     a.laufen()
