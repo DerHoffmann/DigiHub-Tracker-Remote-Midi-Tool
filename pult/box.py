@@ -420,7 +420,7 @@ class Box:
     def stand(self):
         c, pult = konfig.laden(), pult_stand()
         return {"version": PULT_VERSION, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult, "profil": c["profil"], "titel": konfig.titel(),
-                "netz": self.netz.stand(), "laender": LAENDER, "adresse": web.adresse(RECHNER, self.ports["http"]), "https": self.ports.get("https", 0), "update": aktiv("digihub-update"), "display": self.ablage.display, "schirm": self.schirm_stand()}
+                "netz": self.netz.stand(), "laender": LAENDER, "adresse": web.adresse(RECHNER, self.ports["http"]), "update": aktiv("digihub-update"), "display": self.ablage.display, "schirm": self.schirm_stand()}
 
     def tracker(self, d):
         alt = konfig.laden()

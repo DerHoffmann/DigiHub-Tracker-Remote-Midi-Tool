@@ -7,12 +7,18 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      only_pi:
+        description: Only the Raspberry Pi package and image
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   windows:
+    if: ${{ !inputs.only_pi }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -76,9 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {name: linux-pc, runner: ubuntu-24.04, packages: "dist-linux/*"}
-          - {name: raspberry-pi, runner: ubuntu-24.04-arm, packages: "dist-linux/*_aarch64.tar.gz"}
+        include: ${{ fromJSON(inputs.only_pi && '[{"name": "raspberry-pi", "runner": "ubuntu-24.04-arm", "packages": "dist-linux/*_aarch64.tar.gz"}]' || '[{"name": "linux-pc", "runner": "ubuntu-24.04", "packages": "dist-linux/*"}, {"name": "raspberry-pi", "runner": "ubuntu-24.04-arm", "packages": "dist-linux/*_aarch64.tar.gz"}]') }}
     runs-on: ${{ matrix.runner }}
     container: debian:12        # older system, so the program also runs on newer ones
     timeout-minutes: 20
@@ -95,6 +99,7 @@ jobs:
           if-no-files-found: error
 
   mac:
+    if: ${{ !inputs.only_pi }}
     runs-on: macos-15             # Apple silicon
     timeout-minutes: 25
     steps:
