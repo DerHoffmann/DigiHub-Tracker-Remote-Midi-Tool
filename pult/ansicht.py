@@ -9,6 +9,7 @@ import http.client
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
@@ -128,7 +129,7 @@ class Ansicht:
     fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen."""
 
     def __init__(self, fenster, laden, zu=None, einrichten=None, melden=lambda zustand, raum: None):
-        """zu: bei Escape, None = laesst sich dort nicht schliessen. einrichten: Adresse der Seite zum Einrichten (Raspberry Pi)"""
+        """zu: bei Escape, None = laesst sich dort nicht schliessen. einrichten() -> Adressen der Seite zum Einrichten (Raspberry Pi)"""
         self.fenster, self.laden, self.zu, self.einrichten, self.melden = fenster, laden, zu, einrichten, melden
         self.zustand, self.raum = "start", ""
         self.ende = threading.Event()
@@ -150,9 +151,10 @@ class Ansicht:
         if zustand != self.zustand:
             logging.info("Room view: %s", zustand)
         self.zustand = zustand
-        if self._gezeigt != (zustand, deutsch):
-            self.fenster.html(hinweis(zustand, deutsch, self.einrichten))
-            self._gezeigt = (zustand, deutsch)
+        wo = self.einrichten() if self.einrichten else None
+        if self._gezeigt != (zustand, deutsch, wo):           # auch wenn sich nur die IP-Adresse aendert
+            self.fenster.html(hinweis(zustand, deutsch, wo))
+            self._gezeigt = (zustand, deutsch, wo)
             self.melden(zustand, "")
 
     def schritt(self, jetzt=None):
@@ -270,9 +272,25 @@ class Leitung:
         return d["wert"]
 
 
+class Adressen:
+    """Name und IPv4-Adressen des Pi (Kabel, WLAN, Hotspot) fuer die Hinweisseite. Alle paar Sekunden neu, das Netz kommt oft erst spaeter"""
+
+    def __init__(self, name, lauf):
+        self.name, self.lauf, self.text, self._naechste = name, lauf, name, 0.0
+
+    def __call__(self):
+        jetzt = time.monotonic()
+        if jetzt >= self._naechste:
+            self._naechste = jetzt + PRUEFEN_S
+            code, text = self.lauf("ip", "-4", "-o", "addr", "show", "scope", "global", zeit=5)
+            ips = re.findall(r"\binet ([\d.]+)", text) if code == 0 else []
+            self.text = " · ".join((self.name, *(["IPv4: " + ", ".join(dict.fromkeys(ips))] if ips else [])))
+        return self.text
+
+
 def am_hdmi(befehl=("/usr/bin/python3", BILD)):
     import signal
-    from pult.box import ADRESSE
+    from pult.box import ADRESSE, ausfuehren
 
     def laden():
         """Jedes Mal neu lesen: Profil, PIN und Wahl aendert die Seite zum Einrichten"""
@@ -287,6 +305,6 @@ def am_hdmi(befehl=("/usr/bin/python3", BILD)):
         os.replace(STAND + ".tmp", STAND)
 
     deutsch = konfig.deutsch_ohne_fenster()
-    a = Ansicht(Leitung((*befehl, "de" if deutsch else "en")), laden, einrichten=ADRESSE, melden=melden)
+    a = Ansicht(Leitung((*befehl, "de" if deutsch else "en")), laden, einrichten=Adressen(ADRESSE, ausfuehren), melden=melden)
     signal.signal(signal.SIGTERM, lambda *_: a.ende.set())
     a.laufen()

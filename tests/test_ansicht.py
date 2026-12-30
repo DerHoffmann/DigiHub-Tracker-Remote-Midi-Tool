@@ -93,6 +93,21 @@ class AnsichtTest(unittest.TestCase):
             self.a.schritt(z)
         return self.a.zustand
 
+    def test_ip_adresse_auf_der_hinweisseite(self):
+        netz = ["2: eth0    inet 192.168.1.50/24 brd 192.168.1.255 scope global dynamic eth0\n3: wlan0    inet 10.42.0.1/24 brd 10.42.0.255 scope global wlan0\n"]
+        wo = ansicht.Adressen("http://digihub-midi.local", lambda *a, zeit: (0, netz[0]))
+        self.c["ip"], f = "", self.f
+        a = ansicht.Ansicht(f, lambda: dict(self.c), einrichten=wo)
+        a.schritt()
+        self.assertIn("http://digihub-midi.local · IPv4: 192.168.1.50, 10.42.0.1<", f.gezeigt[-1])
+        n = len(f.gezeigt)
+        a.schritt()
+        self.assertEqual(len(f.gezeigt), n)                     # baut die Seite nicht staendig neu auf
+        netz[0], wo._naechste = "", 0.0                         # Kabel gezogen
+        a.schritt()
+        self.assertIn("http://digihub-midi.local<", f.gezeigt[-1])
+        self.assertEqual(len(f.gezeigt), n + 1)
+
     def test_meldet_sich_an_und_zeigt_den_raum(self):
         self.assertEqual(self.schritte(0), "laeuft")
         self.assertEqual(self.a.raum, "Saal")
