@@ -7,3 +7,6 @@
 pult/jsqr.js -text linguist-vendored
 pult/jsqr-LICENSE.txt -text
 linux/box/*.py text eol=lf
+*.ttf binary
+*.rules text eol=lf
+pult/DejaVuSans-LICENSE.txt -text

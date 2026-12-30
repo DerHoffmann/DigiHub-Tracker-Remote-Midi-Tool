@@ -4,3 +4,5 @@ python-rtmidi==1.5.8
 pywebview>=5.0; sys_platform != "linux"
 pystray>=0.19; sys_platform == "win32"
 pillow>=10.0; sys_platform == "win32"
+# Stream Deck direkt am USB-Anschluss (Linux); Pillow kommt dort aus dem System
+streamdeck==0.10.0; sys_platform == "linux"

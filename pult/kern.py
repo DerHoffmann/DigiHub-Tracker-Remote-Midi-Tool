@@ -38,6 +38,7 @@ FELDER = 80                # 0-63 Feld, 64-71 rechte Randspalte, 72-79 untere Ra
 MELDER = ("fault", "warn", "ending")          # Tasten, die nur etwas anzeigen
 ARTEN = {".": "aus", "d": "schwach", "b": "hell", "h": "blinkt"}
 START, VERBUNDEN, GETRENNT, ABGELEHNT, LEER = "start", "verbunden", "getrennt", "abgelehnt", "leer"
+ZUSTAND_TEXT = {START: ("Verbinde …", "Connecting …"), GETRENNT: ("Keine Verbindung", "No connection"), ABGELEHNT: ("Schlüssel abgelehnt", "Key refused"), LEER: ("Nicht eingerichtet", "Not set up")}          # deutsch, englisch
 WARTEFARBEN = {GETRENNT: ("cyan", "blue"), ABGELEHNT: ("pink", "purple")}          # Ring und Schweif der Warte-Animation
 
 
@@ -409,7 +410,7 @@ class Pult:
             with self.sperre:
                 cfg, lauf, rev = self.cfg, self.lauf, self.rev
                 melden = {"apc": bool(self.midi.port), "device": self.midi.port, "rev": rev, "version": PULT_VERSION, "model": self.midi.modell, "faders": True, "bright": getattr(self.midi, "helligkeit", ""), "sys": self._sys(),
-                          "knobs": True, "display": bool(self.midi.port) and getattr(self.midi, "hat_schirm", False), "lang": "de" if self.deutsch else "en"}
+                          "knobs": True, "display": bool(self.midi.port) and (getattr(self.midi, "hat_schirm", False) or getattr(self.midi, "hat_tafel", False)), "lang": "de" if self.deutsch else "en"}
                 if self.midi.port:
                     da = set(self.midi.felder)
                     melden["fields"] = "".join("1" if n in da else "0" for n in range(FELDER))
@@ -531,6 +532,26 @@ class Pult:
                     out[n] = (*out[n], max(1, self.hell * RUHE_PROZENT // 100))
         return out
 
+    def tafel(self):
+        """Fuer Geraete mit einem Bild auf jeder Taste: Helligkeit und Texte. Ohne Verbindung steht in der Mitte, was los ist."""
+        felder, jetzt = self.midi.felder, time.monotonic()
+        if self.zustand != VERBUNDEN:
+            mitte = felder[(len(felder) - 1) // 2] if len(felder) % 2 else 1          # gerade Zahl: oben in der Mitte
+            return {"prozent": self.hell, "texte": {mitte: (ZUSTAND_TEXT[self.zustand][not self.deutsch], "", "white")}}
+        texte, out = self.screen.get("keys"), {}
+        for n in felder:
+            e = self.keys.get(str(n))
+            if e:
+                t = texte.get(str(n)) if isinstance(texte, dict) else None
+                titel, _, zeile = (t if isinstance(t, str) and t else str(e.get("fn") or "")).partition(": ")
+                out[n] = titel, zeile, str(e.get("color") or "white")
+        if self.grund[0] and jetzt < self.grund[1] and self.zuletzt and int(self.zuletzt) in out:
+            out[int(self.zuletzt)] = self.grund[0], "", "red"
+        stufe = self.stufe()
+        if stufe and any(was[1] == "blinkt" for was in self._bild().values()):          # eine Meldung muss man immer sehen
+            stufe = ""
+        return {"prozent": 0 if stufe == "aus" else max(1, self.hell * RUHE_PROZENT // 100) if stufe else self.hell, "texte": out}
+
     def schirm(self):
         """Die 4 Zeilen des Displays. Unbrauchbare Angaben vom Tracker duerfen das Pult nicht stoeren: dann bleibt es leer."""
         jetzt, texte = time.monotonic(), self.screen.get("keys")
@@ -578,6 +599,8 @@ class Pult:
                             del self.nachziehen[n]
                             if n in self.gezeichnet:
                                 self.midi.lampe(n, *self.gezeichnet[n])
+                        if getattr(self.midi, "hat_tafel", False):
+                            self.midi.tafel(self.tafel())
                         for z, text in enumerate(self.schirm() if getattr(self.midi, "hat_schirm", False) else ()):
                             if self.gezeichnet.get(("schirm", z)) != text:
                                 self.midi.schirm(z, text)

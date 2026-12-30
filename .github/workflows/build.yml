@@ -84,7 +84,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Install packages
-        run: apt-get update -q && apt-get install -y -q python3 python3-venv python3-rtmidi binutils libpython3.11
+        run: apt-get update -q && apt-get install -y -q python3 python3-venv python3-rtmidi python3-pil binutils libpython3.11
       - uses: actions/checkout@v7
       - name: Test and build
         run: bash build_linux.sh
@@ -136,6 +136,14 @@ jobs:
           path: packages
       - name: Build the image
         run: mkdir image && sudo ROH=1 bash linux/bild_bauen.sh packages/*_linux_aarch64.tar.gz image
+      - name: Try the program with a virtual Stream Deck on the USB interface of Linux
+        run: |
+          sudo modprobe uhid || { sudo apt-get update -q && sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" && sudo modprobe uhid; }
+          mkdir deck && tar -xzf packages/*_linux_aarch64.tar.gz -C deck --strip-components=1
+          sudo install -m 644 deck/70-digihub-streamdeck.rules /etc/udev/rules.d/ && sudo udevadm control --reload
+          sudo install -m 755 deck/DigiHub-Tracker-Remote-Midi-Tool /usr/local/bin/digihub-probe
+          sudo modprobe snd-seq || true
+          sudo python3 tests/usb_probe.py /usr/local/bin/digihub-probe
       - name: Boot it in a container with simulated Wi-Fi
         run: |
           sudo apt-get update -q

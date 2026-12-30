@@ -23,6 +23,7 @@ ZIEL=/opt/digihub-pult
 DATEN=/var/lib/digihub-pult
 DIENST=/etc/systemd/system/digihub-pult.service
 BEFEHL=/usr/local/bin/digihub-midi
+REGEL=/etc/udev/rules.d/70-digihub-streamdeck.rules          # lets the service use an Elgato Stream Deck
 export DIGIHUB_PULT_ORDNER="$DATEN"
 
 MODUS=""
@@ -30,7 +31,7 @@ DATEI=""
 case "$1" in
     --remove|--entfernen)
         systemctl disable --now digihub-pult 2>/dev/null || true
-        rm -f "$DIENST" "$BEFEHL"
+        rm -f "$DIENST" "$BEFEHL" "$REGEL"
         rm -rf "$ZIEL"
         systemctl daemon-reload
         echo "Removed. Address and key are still in $DATEN."
@@ -85,7 +86,7 @@ else
     case "$(dpkg --print-architecture 2>/dev/null)" in arm64) art=aarch64;; amd64) art=x86_64;; *) art=source;; esac
     { paket_laden "$art" && laeuft_hier; } || { [ "$art" != source ] && paket_laden source; } || { echo "The download failed. Nothing was changed."; exit 1; }
 fi
-[ -f "$PAKET/$NAME" ] || apt-get install -y -q python3 python3-rtmidi          # source package: runs on any processor
+[ -f "$PAKET/$NAME" ] || apt-get install -y -q python3 python3-rtmidi python3-pil          # source package: runs on any processor
 command -v whiptail >/dev/null || apt-get install -y -q whiptail || true
 
 echo "[2/4] Installing ..."
@@ -95,7 +96,7 @@ if [ -f "$PAKET/$NAME" ]; then
     cp "$PAKET/$NAME" "$NEU/digihub-pult"
 else
     cp "$PAKET/digihub_pult.py" "$NEU/"
-    cp -r "$PAKET/pult" "$PAKET/midi_pulte" "$NEU/"
+    cp -r "$PAKET/pult" "$PAKET/midi_pulte" "$PAKET/StreamDeck" "$NEU/"
     printf '#!/bin/sh\nexec /usr/bin/python3 %s/digihub_pult.py "$@"\n' "$ZIEL" > "$NEU/digihub-pult"
 fi
 cp "$PAKET/install.sh" "$NEU/install.sh"
@@ -105,6 +106,8 @@ systemctl stop digihub-pult 2>/dev/null || true
 rm -rf "$ZIEL"
 mv "$NEU" "$ZIEL"
 install -m 644 "$PAKET/digihub-pult.service" "$DIENST"
+install -m 644 "$PAKET/70-digihub-streamdeck.rules" "$REGEL"
+udevadm control --reload 2>/dev/null && udevadm trigger --subsystem-match=hidraw 2>/dev/null || true
 mkdir -p "$(dirname "$BEFEHL")"
 printf '#!/bin/sh\n[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"\nexec sh %s/install.sh "${1:---menu}"\n' "$ZIEL" > "$BEFEHL"
 chmod 755 "$BEFEHL"

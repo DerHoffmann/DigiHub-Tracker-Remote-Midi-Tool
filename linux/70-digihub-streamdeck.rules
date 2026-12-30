@@ -1,0 +1,2 @@
+# Elgato Stream Deck: the service (group audio) may read the keys and draw on them
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0003:0FD9:*", GROUP="audio", MODE="0660"
