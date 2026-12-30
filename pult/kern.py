@@ -9,6 +9,7 @@ import json
 import logging
 import queue
 import re
+import sys
 import threading
 import time
 
@@ -20,7 +21,8 @@ PAUSE_S = 60.0             # Pause, wenn der Tracker den Schluessel ablehnt
 AUSFALL = 2                # so viele Abfragen muessen scheitern, bis die Verbindung als weg gilt
 BLINKEN_S = 0.25           # Takt fuer Geraete, die nicht selbst blinken koennen
 RUHE_PROZENT = 25          # so hell ist es nach langer Ruhe noch, gemessen an der eingestellten Helligkeit
-LAMPEN_JE_TAKT = 12        # alle auf einmal verschluckt ein Geraet am Raspberry Pi, dann bleibt ein Teil vom alten Bild stehen
+# Der Mac weckt die Schleife oft erst nach 50 statt 15 ms, mit 12 kaeme das Bild dort zu langsam
+LAMPEN_JE_TAKT = 40 if sys.platform == "darwin" else 12        # alle auf einmal verschluckt ein Geraet am Raspberry Pi, dann bleibt ein Teil vom alten Bild stehen
 NACHZIEHEN_S = 0.3         # so lange nach einer Aenderung bekommt die Lampe ihren Stand noch einmal
 LAMPENTEST_S = 0.4         # so lange zeigt der Lampentest jede Farbe
 GRUND_S = 4.0              # so lange steht der Grund dafuer im Display
