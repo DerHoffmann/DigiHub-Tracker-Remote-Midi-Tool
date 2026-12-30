@@ -445,9 +445,11 @@ class Programm(unittest.TestCase):
         self.assertEqual([len(p) for _, p in self.t.pakete[1:]], [50, 50, 20])
         self.assertGreaterEqual(self.t.pakete[3][0] - self.t.pakete[1][0], 0.17)          # Windows misst nur auf 16 ms genau
         self.assertEqual(self.t.befehle, [])
+        modus, stand = self.p._modus, []                          # die Statusabfrage sagt gleich wieder True, darum mitschreiben
+        self.p._modus = lambda d: (modus(d), stand.append(self.p.live))
         self.t.live_antwort = {"live": False}                     # die Antwort gilt sofort
         self.m.neu.append((40, True))
-        self.assertTrue(bis(lambda: not self.p.live, 0.8))
+        self.assertTrue(bis(lambda: False in stand, 0.8))
 
     def test_live_fehler_stoert_nicht(self):
         self.t.mehr = {"live": True}
