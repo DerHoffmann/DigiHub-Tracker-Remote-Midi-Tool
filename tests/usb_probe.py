@@ -41,14 +41,24 @@ class Virtuell:
         self.fd, self.bilder, self.hell = os.open("/dev/uhid", os.O_RDWR | os.O_CLOEXEC), {}, None
         # UHID_CREATE2: Name, Ort, Seriennummer, Laenge, Bus USB, Hersteller, Produkt, Version, Land, Beschreibung
         self._raus(struct.pack("<I128s64s64sHHIIII", 11, b"Stream Deck Probe", b"probe", b"", len(BESCHREIBUNG), 3, 0x0FD9, pid, 0x100, 0) + BESCHREIBUNG)
-        threading.Thread(target=self._lesen, daemon=True).start()
+        self.ende = False
+        self.faden = threading.Thread(target=self._lesen, daemon=True)
+        self.faden.start()
+
+    def weg(self):
+        """ausstecken"""
+        self._raus(struct.pack("<I", 1))                              # UHID_DESTROY
+        self.ende = True
+        self.faden.join()
+        os.close(self.fd)
 
     def _raus(self, d):
         os.write(self.fd, d)
 
     def _lesen(self):
-        while True:
-            select.select([self.fd], [], [])
+        while not self.ende:
+            if not select.select([self.fd], [], [], 0.2)[0]:
+                continue
             d = os.read(self.fd, 4380)
             art = struct.unpack_from("<I", d)[0]
             if art == 6:                                              # OUTPUT: Daten, Laenge
@@ -92,6 +102,7 @@ def main():
             schlecht |= not ok
             print("ok    " if ok else "FEHLER", f"{name}: {was}", flush=True)
         BEFEHLE.clear()
+        Tracker.gemeldet = {}
         g = Virtuell(pid)
         time.sleep(2)
         ordner = tempfile.mkdtemp(prefix="dh_usb_")
@@ -118,7 +129,7 @@ def main():
         finally:
             p.terminate()
             p.wait(10)
-            os.close(g.fd)
+            g.weg()
         time.sleep(1)
     sys.exit(schlecht)
 
