@@ -158,7 +158,7 @@ def kachel(titel, zeile, farbe, art, px):
     misch = lambda f: tuple(round(v * f + 14 * (1 - f)) for v in rgb)
     z.rounded_rectangle((2, 2, px - 3, px - 3), px // 9, misch(STUFE[art]), misch(0.35 if art == "aus" else 1), 2)
     hell = art == "hell" and (rgb[0] * 3 + rgb[1] * 6 + rgb[2]) / 10 > 120
-    tinte, breite, klein = GRUND if hell else (160, 170, 182) if art == "aus" else (255, 255, 255), px - 12, _schrift(round(px * 0.135))
+    tinte, breite, klein = GRUND if hell else (160, 170, 182) if art == "aus" else (255, 255, 255), px - 14, _schrift(round(px * 0.135))
     unten = _umbrechen(zeile, klein, breite, 3 if len(titel) < 12 else 2, True) if zeile else []
     platz, h2 = 2 if zeile else 4, round(klein.size * 1.2)
     hoch = lambda g, anzahl: anzahl * round(g * 1.16) + len(unten) * h2 + 3 * bool(unten)
