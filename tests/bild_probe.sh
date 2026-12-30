@@ -77,6 +77,8 @@ pruefe "fester Benutzer mit Startpasswort" anmeldung
 keine_frage() { [ "$(im systemctl is-enabled userconfig.service)" = masked ] && [ "$(im systemctl is-enabled getty@tty1.service)" = enabled ]; }
 pruefe "keine Frage nach einem Benutzer" keine_frage
 pruefe "Starts gezaehlt" sh -c "grep -qx 1 $R/var/lib/digihub-box/starts"
+pruefe "HDMI-Ausgang zaehlt nicht als Maus" grep -q LIBINPUT_IGNORE_DEVICE "$R/etc/udev/rules.d/71-digihub-hdmi.rules"
+pruefe "Regel fuer HDMI ist gueltig" im udevadm verify /etc/udev/rules.d/71-digihub-hdmi.rules
 pruefe "Handy am Hotspot mit dem Startpasswort" bis 12 handy_an digihub-setup || log 120
 echo "Hotspot: ${SSID:-}"
 pruefe "Seite" sh -c "ip netns exec handy curl -s -m 10 http://$ADR/ | grep -q 'DigiHub Midi'"
