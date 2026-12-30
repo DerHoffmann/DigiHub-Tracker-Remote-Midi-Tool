@@ -16,6 +16,8 @@ chmod 755 /etc/update-motd.d/90-digihub
 if [ ! -e /etc/digihub-midi.conf ]; then
     printf '# DigiHub-Tracker-Remote-Midi-Tool: ports of the setup page. After a change: sudo systemctl restart digihub-box\n# If a port is used by another program, the page takes the next free one (from 8080 and 8443).\nWEB_PORT=80\nHTTPS_PORT=443\n' > /etc/digihub-midi.conf
 fi
+install -m 644 "$H/71-digihub-hdmi.rules" /etc/udev/rules.d/
+udevadm control --reload 2>/dev/null && udevadm trigger --settle --subsystem-match=input 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable digihub-starts digihub-fw digihub-box 2>/dev/null
 systemctl try-restart digihub-schirm 2>/dev/null || true          # the room view, only if it is switched on

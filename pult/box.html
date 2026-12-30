@@ -19,6 +19,8 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#06202E} button:d
 .profile button[aria-pressed=true]{background:#22303F;border-color:var(--acc);color:var(--txt)}
 details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);font-size:15px} .ja{display:flex;gap:10px;align-items:center;color:inherit} .ja input{width:20px;height:20px;min-height:0;margin:0;flex:none}
 .fuss{margin-top:16px;text-align:center;font-size:13px}
+#live{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;background:#000;padding:12px 12px calc(12px + env(safe-area-inset-bottom))} #live video{flex:1;min-height:0;width:100%;object-fit:cover;border-radius:12px} #live p{margin-top:10px;text-align:center}
+#livel{display:block;margin-top:12px;color:var(--acc);font-size:15px}
 </style></head><body>
 <h1>DigiHub Midi</h1>
 <section id="login" hidden><h2 id="lt"></h2><p id="lh"></p>
@@ -35,7 +37,7 @@ details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);f
   <button type="button" id="fertig" data-t="hs_aus" hidden></button><div class="msg" id="sm" role="alert"></div></section>
 <section><h2 data-t="t_titel"></h2><p data-t="t_hilfe"></p><p id="t_hot" data-t="t_hot" hidden></p>
   <input id="datei" type="file" accept=".json,application/json" hidden><input id="foto" type="file" accept="image/*" capture="environment" hidden>
-  <button type="button" class="pri" id="scan" data-t="scan"></button><button type="button" id="imp" data-t="imp"></button>
+  <button type="button" class="pri" id="scan" data-t="scan"></button><a id="livel" data-t="livel" hidden></a><button type="button" id="imp" data-t="imp"></button>
   <details id="hand"><summary data-t="hand"></summary><form id="tf">
     <div class="zwei"><label><span data-t="ip"></span><input id="ip" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.10"></label>
     <label><span>Port</span><input id="port" inputmode="numeric" placeholder="8100"></label></div>
@@ -63,10 +65,11 @@ details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);f
   <button type="button" id="neust" data-t="neust"></button><div class="msg" id="gm" role="alert"></div></section>
 <p class="fuss" id="fuss"></p>
 </main>
+<div id="live" role="dialog" aria-modal="true" hidden><video playsinline muted></video><p data-t="live_h"></p><button type="button" id="livex" data-t="live_x"></button></div>
 <script>
 const $ = i => document.getElementById(i);
 const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort", pw_neu: "Passwort ändern", l_an: "Anmelden", l_neu: "Passwort festlegen", l_neu2: "Mindestens 8 Zeichen, ohne Umlaute. Es schützt diese Seite und den Hotspot.", l_an2: "Vergessen? Den Strom dreimal kurz hintereinander trennen und wieder einstecken, dabei jedes Mal etwa 20 Sekunden warten. Danach öffnet sich der Hotspot mit dem Startpasswort.",
-  status: "Status", tracker: "Tracker", pult: "MIDI-Pult", wlan: "WLAN", t_titel: "Verbindung zum Tracker", t_hilfe: "Im Tracker unter Remote MIDI: den Code mit der Handykamera fotografieren oder die Datei pult.json importieren. Beides enthält Adresse und Schlüssel.", scan: "Code scannen", scan_l: "Lese den Code …", e_qr: "Kein Code erkannt. Geh näher heran, halte das Handy gerade und achte auf Spiegelungen.", e_qr_web: "Das ist der Code für die Webseite des Trackers. Nimm den Code unter Remote MIDI.", e_qr_fremd: "Das ist kein Code für das MIDI-Pult. Nimm den Code im Tracker unter Remote MIDI.", t_hot: "Geht die Kamera oder die Dateiauswahl nicht auf? Dann öffne http://10.42.0.1 im normalen Browser, zum Beispiel in Safari.", imp: "pult.json importieren", hand: "Von Hand eintragen", ip: "IP-Adresse des Trackers", key: "Schlüssel", speichern: "Speichern", key_da: "gespeichert, zum Ändern neu eingeben", auto: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
+  status: "Status", tracker: "Tracker", pult: "MIDI-Pult", wlan: "WLAN", t_titel: "Verbindung zum Tracker", t_hilfe: "Im Tracker unter Remote MIDI: den Code mit der Handykamera fotografieren oder die Datei pult.json importieren. Beides enthält Adresse und Schlüssel.", scan: "Code scannen", livel: "Mit Live-Kamera scannen (der Browser warnt einmal vor dem Zertifikat des Geräts)", live_h: "Halte die Kamera auf den Code im Tracker.", live_x: "Abbrechen", e_kamera: "Die Kamera ist nicht erlaubt oder belegt. Mach stattdessen ein Foto.", link_f: "Es ist schon ein Tracker eingetragen. Durch die Daten aus dem Code ersetzen? Neue Adresse: ", scan_l: "Lese den Code …", e_qr: "Kein Code erkannt. Geh näher heran, halte das Handy gerade und achte auf Spiegelungen.", e_qr_web: "Das ist der Code für die Webseite des Trackers. Nimm den Code unter Remote MIDI.", e_qr_fremd: "Das ist kein Code für das MIDI-Pult. Nimm den Code im Tracker unter Remote MIDI.", t_hot: "Geht die Kamera oder die Dateiauswahl nicht auf? Dann öffne http://10.42.0.1 im normalen Browser, zum Beispiel in Safari.", imp: "pult.json importieren", hand: "Von Hand eintragen", ip: "IP-Adresse des Trackers", key: "Schlüssel", speichern: "Speichern", key_da: "gespeichert, zum Ändern neu eingeben", auto: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
   w_netz: "Netzwerk", w_name: "Name des WLANs", w_pw: "WLAN-Passwort", land: "Land", w_such: "Neu suchen", verb: "Verbinden", w_anderes: "Anderes Netzwerk …", w_keine: "Kein WLAN gefunden", w_hot: "Mach das zum Schluss: Beim Verbinden geht der Hotspot aus. Verbinde dein Handy dann mit demselben WLAN und öffne ", w_hot2: ". Klappt es nicht, kommt der Hotspot nach etwa einer Minute wieder.", w_lauf: "Verbinde mit „#“ …", w_fehl: "Mit „#“ hat es nicht geklappt. Stimmt das Passwort?", w_firma: "geht hier nicht",
   geraet: "Gerät", spr: "Sprache", spr_auto: "Automatisch, wie auf dem Handy", disp: "OLED-Display", d_auto: "Automatisch erkennen", d_aus: "Aus", d_gut: "Gespeichert.", u_such: "Nach Updates suchen", u_sucht: "Suche …", u_neu: "Version # installieren", u_akt: "Das ist die neueste Version.", u_lauf: "Update läuft. Das Pult ist kurz getrennt.", neust: "Neu starten", neust_f: "Jetzt neu starten? Das Pult ist dann etwa eine Minute aus.", neust_l: "Startet neu. Die Seite ist in etwa einer Minute wieder da.",
   hs_aus: "Fertig, Hotspot ausschalten", hs_l: "Der Hotspot geht aus. Ab jetzt im LAN: ", nein: "nicht verbunden", kein: "keins eingesteckt", belegt: "belegt", gut: "Gespeichert, das Pult verbindet sich.", pw_ok: "Passwort geändert. Es gilt ab dem nächsten Start auch für den Hotspot.",
@@ -77,7 +80,7 @@ const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort",
   rz_: "aus", rz_laeuft: "läuft, Raum #", rz_start: "startet …", rz_einbau: "wird eingerichtet, das dauert einige Minuten …", rz_einbau_fehlt: "Der Zusatz fehlt noch. Verbinde das Gerät mit dem Internet und schalte die Ansicht aus und wieder ein.", rz_getrennt: "keine Verbindung zum Tracker", rz_leer: "Verbindung zum Tracker fehlt", rz_pin_fehlt: "PIN fehlt", rz_pin_falsch: "Der Tracker lehnt die PIN ab", rz_schluessel: "Der Tracker kennt den Schlüssel nicht", rz_pult_gesperrt: "Pult im Tracker gesperrt", rz_pin_rolle: "Das ist nicht die PIN für den Raum-Bediener", rz_gesperrt: "Zu viele falsche PINs im Tracker, geht gleich weiter", rz_web_aus: "Die Weboberfläche im Tracker ist aus",
   e_pin: "Die PIN hat 4 bis 12 Ziffern.", e_pin_fehlt: "Bitte zuerst die PIN für den Raum-Bediener eintragen."};
 const EN = {pw: "Password", pw2: "Repeat password", pw_n: "New password", pw_neu: "Change password", l_an: "Sign in", l_neu: "Choose a password", l_neu2: "At least 8 characters, plain letters, digits and symbols. It protects this page and the hotspot.", l_an2: "Forgotten? Unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password.",
-  status: "Status", tracker: "Tracker", pult: "MIDI desk", wlan: "Wi-Fi", t_titel: "Connection to the tracker", t_hilfe: "In the tracker under Remote MIDI: take a photo of the code or import the file pult.json. Both contain address and key.", scan: "Scan code", scan_l: "Reading the code …", e_qr: "No code found. Move closer, hold the phone straight and avoid reflections.", e_qr_web: "This is the code for the tracker's web page. Use the one under Remote MIDI.", e_qr_fremd: "This code is not for the MIDI desk. Use the one in the tracker under Remote MIDI.", t_hot: "The camera or file picker does not open? Then open http://10.42.0.1 in your normal browser, for example Safari.", imp: "Import pult.json", hand: "Enter by hand", ip: "Tracker IP address", key: "Key", speichern: "Save", key_da: "saved, type to replace", auto: "Detect automatically", nicht: "not supported", weg: "not plugged in",
+  status: "Status", tracker: "Tracker", pult: "MIDI desk", wlan: "Wi-Fi", t_titel: "Connection to the tracker", t_hilfe: "In the tracker under Remote MIDI: take a photo of the code or import the file pult.json. Both contain address and key.", scan: "Scan code", livel: "Scan with the live camera (the browser warns once about the certificate of the device)", live_h: "Point the camera at the code in the tracker.", live_x: "Cancel", e_kamera: "The camera is not allowed or in use. Take a photo instead.", link_f: "A tracker is already set up. Replace it with the data from the code? New address: ", scan_l: "Reading the code …", e_qr: "No code found. Move closer, hold the phone straight and avoid reflections.", e_qr_web: "This is the code for the tracker's web page. Use the one under Remote MIDI.", e_qr_fremd: "This code is not for the MIDI desk. Use the one in the tracker under Remote MIDI.", t_hot: "The camera or file picker does not open? Then open http://10.42.0.1 in your normal browser, for example Safari.", imp: "Import pult.json", hand: "Enter by hand", ip: "Tracker IP address", key: "Key", speichern: "Save", key_da: "saved, type to replace", auto: "Detect automatically", nicht: "not supported", weg: "not plugged in",
   w_netz: "Network", w_name: "Wi-Fi name", w_pw: "Wi-Fi password", land: "Country", w_such: "Search again", verb: "Connect", w_anderes: "Other network …", w_keine: "No Wi-Fi found", w_hot: "Do this last: connecting turns the hotspot off. Then join the same Wi-Fi with your phone and open ", w_hot2: ". If it fails, the hotspot comes back after about a minute.", w_lauf: "Connecting to “#” …", w_fehl: "Could not connect to “#”. Is the password correct?", w_firma: "not possible here",
   geraet: "Device", spr: "Language", spr_auto: "Automatic, same as the phone", disp: "OLED display", d_auto: "Detect automatically", d_aus: "Off", d_gut: "Saved.", u_such: "Check for updates", u_sucht: "Checking …", u_neu: "Install version #", u_akt: "This is the latest version.", u_lauf: "Updating. The desk is disconnected for a moment.", neust: "Restart", neust_f: "Restart now? The desk will be off for about a minute.", neust_l: "Restarting. The page is back in about a minute.",
   hs_aus: "Done, turn the hotspot off", hs_l: "The hotspot is turning off. From now on in the LAN: ", nein: "not connected", kein: "none plugged in", belegt: "busy", gut: "Saved, the desk is connecting.", pw_ok: "Password changed. The hotspot uses it from its next start.",
@@ -95,7 +98,14 @@ function beschriften(wahl) {
 }
 beschriften("");
 const melde = (id, t, gut) => { $(id).textContent = t || ""; $(id).className = gut ? "msg gut" : "msg"; };
-let neu = false, gefuellt = false, liste = "", netze = "", version = "", lauf = 0, wlanFehler = "", profil = 0;
+let neu = false, gefuellt = false, liste = "", netze = "", version = "", lauf = 0, wlanFehler = "", profil = 0, ausLink = "", kamera = null;
+/* Link aus dem Code im Tracker: http://digihub-midi.local/#t=<pult.json als base64url>. Der Teil hinter # verlaesst das Handy nicht */
+function linkLesen(u) {
+  const m = /#t=([\w-]+)/.exec(u); if (!m) return "";
+  try { return new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), x => x.charCodeAt(0))); } catch (e) { return ""; }
+}
+function linkHolen() { const t = linkLesen(location.hash); if (t) { ausLink = t; history.replaceState(null, "", location.pathname); } }
+linkHolen(); addEventListener("hashchange", linkHolen);
 async function api(was, d) {
   const r = await fetch("/api/" + was, {method: "POST", headers: {"X-DigiHub": "1", "Content-Type": "application/json"}, body: JSON.stringify(d || {})});
   if (r.status === 401) { anfang(); throw new Error("401"); }
@@ -122,6 +132,8 @@ function profileZeigen(d) {
   [1, 2].forEach(n => { const b = $("p" + n + "b"); b.setAttribute("aria-pressed", d.profil === n); b.querySelector("small").textContent = d.titel[n - 1] || T.p_leer; });
 }
 function zeigen(s) {
+  $("livel").hidden = isSecureContext || !s.https; $("livel").href = `https://${location.hostname}${s.https === 443 ? "" : ":" + s.https}/`;
+  if (ausLink) { const t = ausLink; ausLink = ""; setTimeout(gelesen, 0, t, s.hat_schluessel); }
   profileZeigen(s); if (profil !== s.profil) { profil = s.profil; gefuellt = false; $("key").value = ""; }
   const p = s.pult, n = s.netz, z = p.zustand || "";
   $("s_t").textContent = T["z_" + z].replace("#", p.raum || "–"); $("s_t").style.color = {verbunden: "var(--ok)", getrennt: "var(--bad)", abgelehnt: "var(--pur)"}[z] || "";
@@ -158,27 +170,54 @@ async function stand(nr) {
   [1, 2].forEach(x => { $("p" + x + "b").disabled = false; }); }; });
 $("imp").onclick = () => $("datei").click();
 const laden = (e, u) => new Promise((ok, nein) => { e.onload = () => ok(e); e.onerror = nein; e.src = u; });
-/* Live-Bild gibt es nur mit HTTPS, deshalb ein Foto. Mehrere Groessen: grosse Fotos vom Bildschirm rauschen, kleine Codes brauchen Punkte */
+const jsqrHolen = async () => { if (!window.jsQR) await laden(document.head.appendChild(document.createElement("script")), "/jsqr.js"); };
+/* Live-Bild gibt es nur mit HTTPS, sonst ein Foto. Mehrere Groessen: grosse Fotos vom Bildschirm rauschen, kleine Codes brauchen Punkte.
+   Das Foto wird gleich verkleinert geladen: 50 Megapixel brauchen sonst 200 MB, dabei beenden manche Handys die Seite */
 async function codeLesen(f) {
-  if (!window.jsQR) await laden(document.head.appendChild(document.createElement("script")), "/jsqr.js");
+  await jsqrHolen();
   const u = URL.createObjectURL(f), c = document.createElement("canvas"), x = c.getContext("2d", {willReadFrequently: true});
+  let b;
   try {
-    const b = await laden(new Image(), u);
+    try { b = await createImageBitmap(f, {resizeWidth: 1800, resizeQuality: "medium"}); } catch (e) { b = await laden(new Image(), u); }
+    const bb = b.naturalWidth || b.width, bh = b.naturalHeight || b.height;
     for (const [seite, teil] of [[1000, 1], [600, 1], [1600, 1], [1000, .5], [400, 1], [2200, 1]]) {
-      const w = b.naturalWidth * teil, h = b.naturalHeight * teil, k = Math.min(1, seite / Math.max(w, h));
-      c.width = Math.round(w * k); c.height = Math.round(h * k); x.drawImage(b, (b.naturalWidth - w) / 2, (b.naturalHeight - h) / 2, w, h, 0, 0, c.width, c.height);
+      const w = bb * teil, h = bh * teil, k = Math.min(1, seite / Math.max(w, h));
+      c.width = Math.round(w * k); c.height = Math.round(h * k); x.drawImage(b, (bb - w) / 2, (bh - h) / 2, w, h, 0, 0, c.width, c.height);
       const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
       if (r && r.data) return r.data;
       await new Promise(ok => setTimeout(ok));
     }
-  } finally { URL.revokeObjectURL(u); }
+  } finally { URL.revokeObjectURL(u); if (b && b.close) b.close(); c.width = c.height = 0; }
   return "";
 }
 async function uebernehmen(text) { if (await tu("tm", "tracker", {datei: text, midi: $("midi").value}, T.gut)) { gefuellt = false; $("key").value = ""; } }
-$("scan").onclick = () => $("foto").click();
+/* Text aus Foto, Live-Bild oder Link */
+function gelesen(t, fragen) {
+  t = (linkLesen(t) || t).trim(); if (!t.startsWith("{")) return melde("tm", /^https?:/i.test(t) ? T.e_qr_web : T.e_qr_fremd);
+  let ip = ""; try { ip = JSON.parse(t).ip; } catch (e) {}
+  $("tm").scrollIntoView({block: "center"}); if (!fragen || confirm(T.link_f + ip)) return uebernehmen(t);
+}
+const kameraAus = () => { if (kamera) kamera.getTracks().forEach(s => s.stop()); kamera = null; $("live").hidden = true; $("live").querySelector("video").srcObject = null; };
+async function live() {
+  const v = $("live").querySelector("video"), c = document.createElement("canvas"), x = c.getContext("2d", {willReadFrequently: true}); let k;
+  melde("tm", "");
+  try { await jsqrHolen(); k = kamera = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment", width: {ideal: 1280}, height: {ideal: 720}}}); $("live").hidden = false; v.srcObject = k; await v.play(); }
+  catch (e) { kameraAus(); return melde("tm", T.e_kamera); }
+  while (kamera === k) {
+    if (v.videoWidth) {
+      const m = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight)); c.width = Math.round(v.videoWidth * m); c.height = Math.round(v.videoHeight * m); x.drawImage(v, 0, 0, c.width, c.height);
+      const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, {inversionAttempts: "dontInvert"});
+      if (r && r.data) { kameraAus(); return gelesen(r.data); }
+    }
+    await new Promise(ok => setTimeout(ok, 120));
+  }
+}
+$("livex").onclick = kameraAus; addEventListener("pagehide", kameraAus); document.addEventListener("visibilitychange", () => { if (document.hidden) kameraAus(); });
+let kameraNein = false;
+$("scan").onclick = async () => { if (!isSecureContext || !navigator.mediaDevices || kameraNein) return $("foto").click(); $("scan").disabled = true; try { await live(); } finally { $("scan").disabled = false; kameraNein = $("tm").textContent === T.e_kamera; } };
 $("foto").onchange = async () => { const f = $("foto").files[0]; $("foto").value = ""; if (!f) return;
   $("scan").disabled = true; melde("tm", T.scan_l, true); let t = ""; try { t = await codeLesen(f); } catch (e) {} $("scan").disabled = false;
-  if (!t) return melde("tm", T.e_qr); if (!t.trim().startsWith("{")) return melde("tm", /^https?:/i.test(t) ? T.e_qr_web : T.e_qr_fremd); uebernehmen(t); };
+  if (!t) return melde("tm", T.e_qr); gelesen(t); };
 $("datei").onchange = async () => { const f = $("datei").files[0]; $("datei").value = ""; if (!f) return; if (f.size > 20000) return melde("tm", T.e_datei);
   uebernehmen(await f.text()); };
 $("tf").onsubmit = async e => { e.preventDefault(); if (await tu("tm", "tracker", {ip: $("ip").value, port: $("port").value, schluessel: $("key").value, midi: $("midi").value}, T.gut)) $("key").value = ""; };

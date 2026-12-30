@@ -1,0 +1,2 @@
+# The HDMI outputs of the Raspberry Pi also appear as an input device (remote control of the TV) that claims to be a mouse. The room view would then show a mouse pointer
+SUBSYSTEM=="input", ATTRS{name}=="vc4-hdmi*", ENV{LIBINPUT_IGNORE_DEVICE}="1"
