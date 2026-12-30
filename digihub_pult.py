@@ -29,10 +29,12 @@ def protokoll(datei):
 
 def midi_oeffnen():
     from pult.midi import Midi
-    from pult.streamdeck import Geraete
+    from pult.streamdeck import Geraete, OhneMidi, suchen
     try:
         return Geraete(Midi())
     except Exception as exc:                                # rtmidi hat eigene Fehlerklassen
+        if suchen():                                        # ein Stream Deck braucht kein MIDI
+            return Geraete(OhneMidi())
         sys.exit(f"MIDI is not available on this device ({exc}).")
 
 

@@ -115,8 +115,7 @@ class Ablauf(unittest.TestCase):
         self.t.keys = {"0": {"fn": "start", "color": "green"}, "1": {"fn": "stop", "color": "red"}, "2": {"fn": "fault", "color": "red"}, "8": {"fn": "hold", "color": "orange"}}
         self.t.lampen = "db......d" + "." * 71
         self.t.mehr = {"screen": {"keys": {"0": "Start", "1": "Stopp: gestoppt", "2": "Fehler: ok", "8": "Bühne: Zone 1"}}}
-        midi = mock.Mock(port="", modell="", helligkeit="", felder=[], hat_schirm=False, hat_tafel=False, **{"oeffnen.return_value": False, "geraete.return_value": [], "ereignisse.return_value": []})
-        self.g = streamdeck.Geraete(midi)
+        self.g = streamdeck.Geraete(streamdeck.OhneMidi())
         self.p = kern.Pult(self.g, {"ip": "127.0.0.1", "port": self.t.server_address[1], "midi": "", "schluessel": "geheim"})
         self.p.start()
         self.addCleanup(self.p.stop)
@@ -216,6 +215,14 @@ class Ablauf15(Ablauf):
 
 
 class MidiGehtVor(unittest.TestCase):
+    def test_ohne_midi_schnittstelle(self):
+        import digihub_pult
+        with mock.patch("pult.midi.Midi", side_effect=RuntimeError("kein ALSA")):
+            with mock.patch.object(streamdeck, "suchen", lambda: [StreamDeckMini(FakeUsb(True))]):
+                self.assertEqual(digihub_pult.midi_oeffnen().geraete(), [("Elgato Stream Deck Mini", True)])
+            with mock.patch.object(streamdeck, "suchen", list), self.assertRaises(SystemExit):          # dann startet der Dienst neu, bis MIDI da ist
+                digihub_pult.midi_oeffnen()
+
     def test_midi_zuerst_und_wunsch_gilt(self):
         midi, u = mock.Mock(port="APC mini mk2"), FakeUsb(True)
         midi.oeffnen.side_effect = lambda w: w in ("", "APC mini mk2")

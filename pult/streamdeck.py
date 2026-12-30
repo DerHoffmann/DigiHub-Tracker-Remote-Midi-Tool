@@ -282,6 +282,29 @@ class Deck:
         self._g.device.close()
 
 
+class OhneMidi:
+    """Fuer Rechner ohne MIDI-Schnittstelle, an denen ein Stream Deck steckt"""
+    port = modell = helligkeit = ""
+    felder = dimmbar = testfarben = ()
+
+    def geraete(self):
+        return []
+
+    def oeffnen(self, _wunsch):
+        return False
+
+    def ereignisse(self):
+        return []
+
+    def da(self):
+        return False
+
+    def lampe(self, *_):
+        pass
+
+    schliessen = lampe
+
+
 class Geraete:
     """MIDI-Pulte und Stream Decks zusammen. Was gerade offen ist, bestimmt die uebrigen Eigenschaften."""
 
