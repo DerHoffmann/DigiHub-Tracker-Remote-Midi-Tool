@@ -26,7 +26,7 @@ Everything is on the page of the **[latest release](https://github.com/DerHoffma
 
 | Device | File | Installation |
 |---|---|---|
-| **Raspberry Pi, ready-made SD card** (easiest) | `..._raspberry-pi.img.xz` | [Write it to an SD card, set it up with your phone](#raspberry-pi-image) |
+| **Raspberry Pi, ready-made SD card** (easiest) | `..._raspberry-pi_master.img.xz` | [Write it to an SD card, set it up with your phone](#raspberry-pi-image) |
 | Windows | `..._Setup_<version>.exe` | [Run the setup](#windows) |
 | Mac with Apple silicon | `..._mac_arm64.dmg` | [Drag it to Applications](#mac) |
 | Raspberry Pi or Linux that is already set up | no download needed | [Two commands in the terminal](#raspberry-pi-and-linux) |
@@ -75,7 +75,7 @@ A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a ph
 
 **You need:** a Raspberry Pi with its power supply, an SD card with at least 8 GB and a phone. **Everything on the SD card is erased.**
 
-1. Download `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` from the [latest release](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest) (about 850 MB, no need to unpack it).
+1. Download `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi_master.img.xz` from the [latest release](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest) (about 850 MB, no need to unpack it).
 2. Write it to the SD card with one of these programs. Copying the file onto the card is not enough.
    - [balenaEtcher](https://etcher.balena.io/): **Flash from file**, choose the SD card, **Flash!**
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/): choose **Use custom** as the operating system, then the SD card. Skip its additional settings, they are not needed.
@@ -87,6 +87,7 @@ Afterwards the page is at `http://digihub-midi.local` in the same network. With 
 
 - **QR code** *(1.16)*: a monitor on the HDMI output shows the address and a QR code before the login, the terminal shows them after the login. While the hotspot runs with the start password, the code joins your phone to it, otherwise it opens the page. Again at any time: `sudo digihub-midi --qr`. Your own password is never shown.
 - **Port 80 or 443 already in use** *(1.16)*: the page then takes the next free port from 8080 (https: 8443) and shows it on the monitor, in the terminal and on the small display. `sudo digihub-midi --web-port` checks the ports, suggests a free one and saves your choice. The ports are in `/etc/digihub-midi.conf` (`WEB_PORT`, `HTTPS_PORT`); after editing the file run `sudo systemctl restart digihub-box`.
+- **Import firmware** *(1.17.1)*: updates the program and the page without internet. On the page under **Firmware**, press **Import firmware** and choose the file `..._raspberry-pi_update.bin` from the release (about 16 MB). The device checks the file first, all settings are kept. The large `..._master.img.xz` is only for writing a new SD card.
 - **Hotspot again:** if there is no network for a minute, the hotspot comes back with your own password.
 - **Password forgotten:** with a keyboard and screen, or over SSH if you turned it on, run `sudo digihub-midi --reset-password` and choose a new one. It applies to the page and the hotspot, all settings are kept *(1.11.2)*.
 - **Without a terminal:** unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password `digihub-setup` and lets you choose a new password. Your settings are kept.

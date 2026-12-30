@@ -54,8 +54,9 @@ details{margin-top:12px} summary{cursor:pointer;padding:8px 0;color:var(--acc);f
   <label><span data-t="land"></span><select id="land"></select></label>
   <div class="halb"><button type="button" id="such" data-t="w_such"></button><button class="pri" data-t="verb"></button></div></form>
   <div class="msg" id="wm" role="alert"></div></section>
+<section><h2>Firmware</h2><div class="zeile"><span data-t="fw_da"></span><b id="fw_v"></b></div><p data-t="fw_hilfe"></p>
+  <input id="fwd" type="file" hidden><button type="button" id="fw" data-t="fw"></button><button type="button" id="upd" data-t="u_such"></button><div class="msg" id="um" role="alert"></div></section>
 <section><h2 data-t="geraet"></h2>
-  <button type="button" id="upd" data-t="u_such"></button>
   <details><summary data-t="pw_neu"></summary><form id="pf"><label><span data-t="pw_n"></span><input id="p1" type="password" autocomplete="new-password"></label>
   <label><span data-t="pw2"></span><input id="p2" type="password" autocomplete="new-password"></label><button data-t="speichern"></button></form></details>
   <label><span data-t="spr"></span><select id="spr"><option value="" data-t="spr_auto"></option><option value="de">Deutsch</option><option value="en">English</option></select></label>
@@ -68,6 +69,7 @@ const $ = i => document.getElementById(i);
 const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort", pw_neu: "Passwort ändern", l_an: "Anmelden", l_neu: "Passwort festlegen", l_neu2: "Mindestens 8 Zeichen, ohne Umlaute. Es schützt diese Seite und den Hotspot.", l_an2: "Vergessen? Den Strom dreimal kurz hintereinander trennen und wieder einstecken, dabei jedes Mal etwa 20 Sekunden warten. Danach öffnet sich der Hotspot mit dem Startpasswort.",
   status: "Status", tracker: "Tracker", pult: "MIDI-Pult", wlan: "WLAN", t_titel: "Verbindung zum Tracker", t_hilfe: "Im Tracker unter Remote MIDI: den Code mit der Handykamera fotografieren oder die Datei pult.json importieren. Beides enthält Adresse und Schlüssel.", scan: "Code scannen", link_f: "Es ist schon ein Tracker eingetragen. Durch die Daten aus dem Code ersetzen? Neue Adresse: ", scan_l: "Lese den Code …", e_qr: "Kein Code erkannt. Geh näher heran, halte das Handy gerade und achte auf Spiegelungen.", e_qr_web: "Das ist der Code für die Webseite des Trackers. Nimm den Code unter Remote MIDI.", e_qr_fremd: "Das ist kein Code für das MIDI-Pult. Nimm den Code im Tracker unter Remote MIDI.", t_hot: "Geht die Kamera oder die Dateiauswahl nicht auf? Dann öffne http://10.42.0.1 im normalen Browser, zum Beispiel in Safari.", imp: "pult.json importieren", hand: "Von Hand eintragen", ip: "IP-Adresse des Trackers", key: "Schlüssel", speichern: "Speichern", key_da: "gespeichert, zum Ändern neu eingeben", auto: "Automatisch erkennen", nicht: "nicht unterstützt", weg: "nicht eingesteckt",
   w_netz: "Netzwerk", w_name: "Name des WLANs", w_pw: "WLAN-Passwort", land: "Land", w_such: "Neu suchen", verb: "Verbinden", w_anderes: "Anderes Netzwerk …", w_keine: "Kein WLAN gefunden", w_hot: "Mach das zum Schluss: Beim Verbinden geht der Hotspot aus. Verbinde dein Handy dann mit demselben WLAN und öffne ", w_hot2: ". Klappt es nicht, kommt der Hotspot nach etwa einer Minute wieder.", w_lauf: "Verbinde mit „#“ …", w_fehl: "Mit „#“ hat es nicht geklappt. Stimmt das Passwort?", w_firma: "geht hier nicht",
+  fw: "Firmware importieren", fw_da: "Installiert", fw_hilfe: "Nimm die Datei, die auf „_raspberry-pi_update.bin“ endet. Das geht ohne Internet, alle Einstellungen bleiben. Trenne dabei nicht den Strom.", fw_hoch: "Lade hoch: # %", fw_pruef: "Prüfe die Datei …", fw_lauf: "Version # wird installiert. Das dauert etwa eine Minute, danach lädt die Seite neu.", fw_ok: "Firmware installiert. Bitte neu anmelden.", fw_fehl: "Die Installation hat nicht geklappt. Versuche es noch einmal.", e_fw_img: "Das ist das Master-Image für eine neue SD-Karte. Nimm hier die Datei, die auf „_raspberry-pi_update.bin“ endet.", e_fw_fremd: "Das ist keine Update-Datei. Nimm die Datei, die auf „_raspberry-pi_update.bin“ endet.", e_fw_kaputt: "Die Datei ist nicht vollständig. Es wurde nichts geändert. Lade sie noch einmal.", e_fw_geraet: "Diese Datei läuft auf diesem Gerät nicht. Es wurde nichts geändert.", e_fw_platz: "Auf der SD-Karte ist zu wenig Platz.",
   geraet: "Gerät", spr: "Sprache", spr_auto: "Automatisch, wie auf dem Handy", disp: "OLED-Display", d_auto: "Automatisch erkennen", d_aus: "Aus", d_gut: "Gespeichert.", u_such: "Nach Updates suchen", u_sucht: "Suche …", u_neu: "Version # installieren", u_akt: "Das ist die neueste Version.", u_lauf: "Update läuft. Das Pult ist kurz getrennt.", neust: "Neu starten", neust_f: "Jetzt neu starten? Das Pult ist dann etwa eine Minute aus.", neust_l: "Startet neu. Die Seite ist in etwa einer Minute wieder da.",
   hs_aus: "Fertig, Hotspot ausschalten", hs_l: "Der Hotspot geht aus. Ab jetzt im LAN: ", nein: "nicht verbunden", kein: "keins eingesteckt", belegt: "belegt", gut: "Gespeichert, das Pult verbindet sich.", pw_ok: "Passwort geändert. Es gilt ab dem nächsten Start auch für den Hotspot.",
   z_verbunden: "Verbunden, Raum #", p1: "Profil 1", p2: "Profil 2", p_leer: "leer", z_getrennt: "Nicht verbunden, der Tracker antwortet nicht", z_abgelehnt: "Nicht verbunden, Schlüssel abgelehnt oder Pult gesperrt", z_start: "Verbinde …", z_leer: "Nicht verbunden, Profil noch nicht eingerichtet", z_: "Dienst startet …", weg_seite: "Keine Verbindung zum Gerät. Bist du im richtigen WLAN?",
@@ -79,6 +81,7 @@ const DE = {pw: "Passwort", pw2: "Passwort wiederholen", pw_n: "Neues Passwort",
 const EN = {pw: "Password", pw2: "Repeat password", pw_n: "New password", pw_neu: "Change password", l_an: "Sign in", l_neu: "Choose a password", l_neu2: "At least 8 characters, plain letters, digits and symbols. It protects this page and the hotspot.", l_an2: "Forgotten? Unplug the power and plug it in again three times in a row, waiting about 20 seconds each time. The hotspot then opens with the start password.",
   status: "Status", tracker: "Tracker", pult: "MIDI desk", wlan: "Wi-Fi", t_titel: "Connection to the tracker", t_hilfe: "In the tracker under Remote MIDI: take a photo of the code or import the file pult.json. Both contain address and key.", scan: "Scan code", link_f: "A tracker is already set up. Replace it with the data from the code? New address: ", scan_l: "Reading the code …", e_qr: "No code found. Move closer, hold the phone straight and avoid reflections.", e_qr_web: "This is the code for the tracker's web page. Use the one under Remote MIDI.", e_qr_fremd: "This code is not for the MIDI desk. Use the one in the tracker under Remote MIDI.", t_hot: "The camera or file picker does not open? Then open http://10.42.0.1 in your normal browser, for example Safari.", imp: "Import pult.json", hand: "Enter by hand", ip: "Tracker IP address", key: "Key", speichern: "Save", key_da: "saved, type to replace", auto: "Detect automatically", nicht: "not supported", weg: "not plugged in",
   w_netz: "Network", w_name: "Wi-Fi name", w_pw: "Wi-Fi password", land: "Country", w_such: "Search again", verb: "Connect", w_anderes: "Other network …", w_keine: "No Wi-Fi found", w_hot: "Do this last: connecting turns the hotspot off. Then join the same Wi-Fi with your phone and open ", w_hot2: ". If it fails, the hotspot comes back after about a minute.", w_lauf: "Connecting to “#” …", w_fehl: "Could not connect to “#”. Is the password correct?", w_firma: "not possible here",
+  fw: "Import firmware", fw_da: "Installed", fw_hilfe: "Take the file that ends in “_raspberry-pi_update.bin”. This works without internet and keeps all settings. Do not unplug the power meanwhile.", fw_hoch: "Uploading: # %", fw_pruef: "Checking the file …", fw_lauf: "Installing version #. This takes about a minute, then the page reloads.", fw_ok: "Firmware installed. Please sign in again.", fw_fehl: "The installation did not work. Please try again.", e_fw_img: "This is the master image for a new SD card. Here, take the file that ends in “_raspberry-pi_update.bin”.", e_fw_fremd: "This is not an update file. Take the file that ends in “_raspberry-pi_update.bin”.", e_fw_kaputt: "The file is not complete. Nothing was changed. Download it again.", e_fw_geraet: "This file does not run on this device. Nothing was changed.", e_fw_platz: "There is not enough space on the SD card.",
   geraet: "Device", spr: "Language", spr_auto: "Automatic, same as the phone", disp: "OLED display", d_auto: "Detect automatically", d_aus: "Off", d_gut: "Saved.", u_such: "Check for updates", u_sucht: "Checking …", u_neu: "Install version #", u_akt: "This is the latest version.", u_lauf: "Updating. The desk is disconnected for a moment.", neust: "Restart", neust_f: "Restart now? The desk will be off for about a minute.", neust_l: "Restarting. The page is back in about a minute.",
   hs_aus: "Done, turn the hotspot off", hs_l: "The hotspot is turning off. From now on in the LAN: ", nein: "not connected", kein: "none plugged in", belegt: "busy", gut: "Saved, the desk is connecting.", pw_ok: "Password changed. The hotspot uses it from its next start.",
   z_verbunden: "Connected, room #", p1: "Profile 1", p2: "Profile 2", p_leer: "empty", z_getrennt: "Not connected, the tracker does not answer", z_abgelehnt: "Not connected, key rejected or desk blocked", z_start: "Connecting …", z_leer: "Not connected, profile not set up yet", z_: "Service is starting …", weg_seite: "No connection to the device. Are you in the right Wi-Fi?",
@@ -95,7 +98,7 @@ function beschriften(wahl) {
 }
 beschriften("");
 const melde = (id, t, gut) => { $(id).textContent = t || ""; $(id).className = gut ? "msg gut" : "msg"; };
-let neu = false, gefuellt = false, liste = "", netze = "", version = "", lauf = 0, wlanFehler = "", profil = 0, ausLink = "";
+let neu = false, gefuellt = false, liste = "", netze = "", version = "", lauf = 0, wlanFehler = "", profil = 0, ausLink = "", start = "", updAb = 0, updDa = false;
 /* Link aus dem Code im Tracker: http://digihub-midi.local/#t=<pult.json als base64url>. Der Teil hinter # verlaesst das Handy nicht */
 function linkLesen(u) {
   const m = /#t=([\w-]+)/.exec(u); if (!m) return "";
@@ -117,7 +120,8 @@ async function tu(id, was, d, gut) {
 async function anfang() {
   const nr = ++lauf; $("haupt").hidden = true;
   let s; try { s = await api("start"); } catch (e) { setTimeout(() => nr === lauf && anfang(), 3000); return; }
-  beschriften(s.sprache || "");
+  if (start && start !== s.start) return location.reload();
+  start = s.start; beschriften(s.sprache || ""); if (sessionStorage.fw && !s.angemeldet) { if (sessionStorage.fw !== start) melde("lm", T.fw_ok, true); delete sessionStorage.fw; }
   if (s.angemeldet) { $("login").hidden = true; $("haupt").hidden = false; stand(nr); return; }
   neu = s.offen; $("login").hidden = false; $("lw").hidden = !neu; $("lp").autocomplete = neu ? "new-password" : "current-password"; $("lt").textContent = $("lb").textContent = neu ? T.l_neu : T.l_an; $("lh").textContent = neu ? T.l_neu2 : T.l_an2;
 }
@@ -138,7 +142,10 @@ function zeigen(s) {
   $("t_hot").hidden = !n.hotspot; $("w_hilfe").textContent = n.hotspot ? T.w_hot + s.adresse + T.w_hot2 : ""; $("fuss").textContent = `Version ${s.version} · ${s.adresse}`;
   if (n.taetig) melde("wm", T.w_lauf.replace("#", n.taetig), true); else if (n.fehler) melde("wm", T.w_fehl.replace("#", n.fehler)); else if (wlanFehler) melde("wm", "");
   wlanFehler = n.taetig || n.fehler;
-  if (s.update) melde("gm", T.u_lauf, true); if (version && version !== s.version) location.reload(); version = s.version;
+  if (start !== s.start || version && version !== s.version) return location.reload();
+  version = s.version; $("fw_v").textContent = "Version " + version;
+  if (s.update) { updDa = true; if (!updAb) melde("um", T.u_lauf, true); } else if (updAb && (updDa || Date.now() - updAb > 20000)) { updAb = 0; delete sessionStorage.fw; melde("um", T.fw_fehl); }
+  $("fw").disabled = $("upd").disabled = !!updAb || s.update || fwLauf;
   const g = p.geraete || [], gk = JSON.stringify([g, s.midi]);
   if (gk !== liste && document.activeElement !== $("midi")) { const alt = gefuellt ? $("midi").value : s.midi, l = [["", T.auto], ...g.map(([w, ok]) => [w, ok ? w : `${w} (${T.nicht})`, !ok])];
     if (alt && !g.some(x => x[0] === alt)) l.push([alt, `${alt} (${T.weg})`]); auswahl($("midi"), l, alt); liste = gk; }
@@ -212,9 +219,23 @@ $("such").onclick = async () => { $("such").disabled = true; const r = await tu(
 $("wf").onsubmit = async e => { e.preventDefault(); const s = $("netz").value === "*" ? $("ssid").value : $("netz").value.slice(1);
   if (await tu("wm", "wlan", {ssid: s, passwort: $("wpz").hidden ? "" : $("wp").value, land: $("land").value}, T.w_lauf.replace("#", s))) $("wp").value = ""; };
 $("fertig").onclick = async () => { const a = $("s_l").textContent; await tu("sm", "fertig", {}, T.hs_l + "http://" + a); };
+/* Firmware: erst die Art der Datei ansehen, dann hochladen. Geprueft und installiert wird auf dem Geraet */
+let fwLauf = false;
+const updLaeuft = () => { updAb = Date.now(); updDa = false; sessionStorage.fw = start; };
+$("fw").onclick = () => $("fwd").click();
+$("fwd").onchange = async () => { const f = $("fwd").files[0]; $("fwd").value = ""; if (!f) return;
+  const k = [...new Uint8Array(await f.slice(0, 6).arrayBuffer())], xz = k[0] === 0xFD && k[1] === 0x37;
+  if (xz || /\.img$/i.test(f.name)) return melde("um", T.e_fw_img); if (k[0] !== 0x1F || k[1] !== 0x8B) return melde("um", T.e_fw_fremd);
+  fwLauf = true; $("fw").disabled = $("upd").disabled = true; melde("um", T.fw_hoch.replace("#", 0), true);
+  const r = await new Promise(ok => { const x = new XMLHttpRequest(); x.open("POST", "/api/firmware"); x.setRequestHeader("X-DigiHub", "1"); x.responseType = "json";
+    x.upload.onprogress = e => melde("um", e.loaded < e.total ? T.fw_hoch.replace("#", Math.floor(e.loaded / e.total * 100)) : T.fw_pruef, true);
+    x.onload = () => ok(x.status === 200 ? x.response : {fehler: x.status === 413 ? "fw_fremd" : "speichern"}); x.onerror = () => ok(null); x.send(f); });
+  fwLauf = false; $("fw").disabled = $("upd").disabled = false;
+  if (!r) return melde("um", T.weg_seite); if (r.fehler) return melde("um", T["e_" + r.fehler]);
+  updLaeuft(); $("fw").disabled = $("upd").disabled = true; melde("um", T.fw_lauf.replace("#", r.version), true); };
 $("upd").onclick = async () => { const b = $("upd"), v = b.dataset.v; b.disabled = true;
-  if (v) { if (await tu("gm", "update", {}, T.u_lauf)) { b.dataset.v = ""; b.textContent = T.u_such; } }
-  else { b.textContent = T.u_sucht; const r = await tu("gm", "update_suchen"); b.dataset.v = r && r.version || ""; b.textContent = b.dataset.v ? T.u_neu.replace("#", r.version) : T.u_such; if (r && !r.version) melde("gm", T.u_akt, true); }
+  if (v) { if (await tu("um", "update", {}, T.u_lauf)) { updLaeuft(); b.dataset.v = ""; b.textContent = T.u_such; } }
+  else { b.textContent = T.u_sucht; const r = await tu("um", "update_suchen"); b.dataset.v = r && r.version || ""; b.textContent = b.dataset.v ? T.u_neu.replace("#", r.version) : T.u_such; if (r && !r.version) melde("um", T.u_akt, true); }
   b.disabled = false; };
 $("pf").onsubmit = async e => { e.preventDefault(); if ($("p1").value !== $("p2").value) return melde("gm", T.e_pw2); if (await tu("gm", "passwort", {passwort: $("p1").value, sprache: BROWSER}, T.pw_ok)) $("p1").value = $("p2").value = ""; };
 $("spr").onchange = async () => { if (await tu("gm", "sprache", {wahl: $("spr").value, browser: BROWSER})) location.reload(); };

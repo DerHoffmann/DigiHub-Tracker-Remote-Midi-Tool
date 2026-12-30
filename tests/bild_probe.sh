@@ -153,6 +153,23 @@ pruefe "falsches WLAN-Passwort angenommen" hatl wlan ok '{"ssid": "Saal: Nord", 
 pruefe "falsches WLAN-Passwort gemeldet" bis 80 hatl stand '"fehler": "Saal: Nord"' || log
 pruefe "WLAN verbinden" hatl wlan ok '{"ssid": "Saal: Nord", "passwort": "richtig-123", "land": "DE"}'
 pruefe "im WLAN mit Adresse" bis 60 hatl stand '"wlan": "10.88.0' || { apil stand; log; }
+# import the update file on the page, with the real program and the real installation
+U=$(ls "$(dirname "$1")"/*_raspberry-pi_update.bin)
+fw() { curl -s -m 100 -b "$W/lan" -H 'X-DigiHub: 1' -H 'Content-Type: application/octet-stream' --data-binary "@$1" http://10.77.0.2/api/firmware | tee /dev/stderr; }
+kennung() { curl -s -m 5 -H 'X-DigiHub: 1' -d '{}' http://10.77.0.2/api/start | grep -o '"start": "[0-9a-f]*"'; }
+head -c 5000000 "$U" > "$W/halb.bin"
+halb() { fw "$W/halb.bin" | grep -q fw_kaputt; }
+pruefe "Firmware: halbe Datei wird abgelehnt" halb
+printf 'alt' > "$R/opt/digihub-pult/alt"; VOR=$(kennung)
+ganz() { fw "$U" | grep -q '"ok": true'; }
+pruefe "Firmware: Update-Datei wird angenommen" ganz
+neu_da() { local k; k=$(kennung) && [ -n "$k" ] && [ "$k" != "$VOR" ] && [ ! -e "$R/opt/digihub-pult/alt" ]; }
+pruefe "Firmware: neu installiert und neu gestartet" bis 60 neu_da || { cat "$R/run/digihub-update.log"; im cat /run/digihub-update.log; }
+pruefe "Firmware: Installation ist fertig" bis 30 sh -c '! systemctl -q -M probe is-active digihub-update'
+im cat /run/digihub-update.log | tail -5
+pruefe "Firmware: nichts bleibt liegen" test ! -e "$R/var/lib/digihub-box/firmware"
+pruefe "Firmware: Passwort gilt noch" hatl anmelden ok '{"passwort": "probe-passwort"}'
+pruefe "Firmware: Einstellungen und WLAN sind noch da" bis 60 hatl stand '"ip": "10.77.0.1".*"wlan": "10.88.0'
 sleep 45                                               # jetzt laeuft es laenger als eine Minute
 pruefe "langer Start zaehlt nicht" sh -c "! test -e $R/var/lib/digihub-box/starts"
 

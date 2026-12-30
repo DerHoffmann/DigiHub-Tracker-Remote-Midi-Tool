@@ -2,12 +2,14 @@
 # Builds the Raspberry Pi image, based on Raspberry Pi OS Lite. Needs root on a 64-bit ARM Linux (GitHub does this)
 # or a PC that emulates one (build_raspberry.sh does this):
 #   sudo bash linux/bild_bauen.sh <Linux package for aarch64 or source> <folder for the image>
+# Result: the master image for a new SD card (_raspberry-pi_master.img.xz) and the update file for the button "Import firmware"
+# on the setup page (_raspberry-pi_update.bin, the same content as the Linux package).
 # ROH=1 also keeps the unpacked image, BASIS_ORDNER=<folder> keeps the downloaded Raspberry Pi OS for next time
 set -euo pipefail
 BASIS=https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2026-12-24/2026-12-24-raspios-trixie-arm64-lite.img.xz
 SUMME=32c714792587ada27dc9fb56fce9fe6f5232705d2321635ee6866078427e8e34
 PAKET=$(readlink -f "$1") ZIEL=$(readlink -f "$2")
-NAME=$(basename "$PAKET" | sed "s/_linux_.*//")_raspberry-pi.img
+NAME=$(basename "$PAKET" | sed "s/_linux_.*//")_raspberry-pi_master.img
 W=$(mktemp -d -p /var/tmp) R="" LOOP=""
 BILD="$W/$NAME" XZ="${BASIS_ORDNER:-$W}/$(basename "$BASIS")"
 ende() {
@@ -96,5 +98,6 @@ losetup -d "$LOOP"; LOOP=""
 echo "[4/4] Packing ..."
 nice xz -T0 -6 -c "$BILD" > "$ZIEL/$NAME.xz.neu"
 mv "$ZIEL/$NAME.xz.neu" "$ZIEL/$NAME.xz"
+cp "$PAKET" "$ZIEL/${NAME%_master.img}_update.bin"
 if [ "${ROH:-}" = 1 ]; then mv "$BILD" "$ZIEL/"; fi
 ls -l "$ZIEL"

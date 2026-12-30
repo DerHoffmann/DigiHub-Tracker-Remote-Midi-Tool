@@ -5,6 +5,7 @@ wenn noch nichts eingerichtet ist, wenn es kein Netz gibt oder wenn der Pi dreim
 Im dritten Fall (Rettung) gilt am Hotspot wieder das Startpasswort, und es laesst sich ein neues Passwort setzen."""
 
 import glob
+import gzip
 import hmac
 import http.server
 import ipaddress
@@ -13,12 +14,15 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import ssl
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import urllib.request
+import zlib
 
 from pult import PULT_VERSION, ansicht, anzeige, einrichten, konfig, update, web
 
@@ -41,6 +45,9 @@ NEUER_VERSUCH_S = 300.0    # so oft versucht der Hotspot ohne Teilnehmer wieder 
 TAKT_S = 5.0
 SITZUNG_S = 12 * 3600
 MAX_BODY = 65536
+MAX_FIRMWARE, MAX_ENTPACKT = 100_000_000, 400_000_000
+PROGRAMM = "DigiHub-Tracker-Remote-Midi-Tool"
+START = secrets.token_hex(4)                               # daran sieht die Seite, dass das Programm neu gestartet ist
 ZERTIFIKAT_TAGE = 820      # laenger lehnen Apple-Geraete ohne Ausweg ab
 LAENDER = ("DE", "AT", "CH", "BE", "CZ", "DK", "ES", "FR", "GB", "IT", "LU", "NL", "PL", "SE", "US")
 
@@ -377,6 +384,7 @@ class Box:
         self.netz = netz or Netz(self.ablage)
         self.sitzungen, self.falsch, self.gesperrt_bis = {}, 0, 0.0
         self.sperre = threading.Lock()
+        self.fw_sperre = threading.Lock()
         self.ports = {"http": 80}                          # wo die Seite wirklich laeuft
 
     # Anmeldung
@@ -419,7 +427,7 @@ class Box:
     # Aufgaben
     def stand(self):
         c, pult = konfig.laden(), pult_stand()
-        return {"version": PULT_VERSION, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult, "profil": c["profil"], "titel": konfig.titel(),
+        return {"version": PULT_VERSION, "start": START, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult, "profil": c["profil"], "titel": konfig.titel(),
                 "netz": self.netz.stand(), "laender": LAENDER, "adresse": web.adresse(RECHNER, self.ports["http"]), "update": aktiv("digihub-update"), "display": self.ablage.display, "schirm": self.schirm_stand()}
 
     def tracker(self, d):
@@ -566,6 +574,89 @@ class Box:
             logging.warning("Update: %s", text)
             raise Fehler("update")
 
+    def firmware(self, quelle, laenge):
+        """Update-Datei von der Seite pruefen und installieren, ohne Internet. Bis alles geprueft ist, aendert sich nichts. -> Version"""
+        if not self.fw_sperre.acquire(blocking=False):
+            raise Fehler("taetig")
+        if aktiv("digihub-update"):                        # der Ordner gehoert gerade der laufenden Installation
+            self.fw_sperre.release()
+            raise Fehler("taetig")
+        ziel = os.path.join(ORDNER, "firmware")
+        try:
+            shutil.rmtree(ziel, ignore_errors=True)
+            os.makedirs(ziel, mode=0o700)
+            if shutil.disk_usage(ziel).free < laenge * 6:
+                raise Fehler("fw_platz")
+            datei = os.path.join(ziel, "datei")
+            with open(datei, "wb") as f:
+                rest = laenge
+                while rest:
+                    try:
+                        teil = quelle.read(min(rest, 262144))
+                    except OSError:
+                        teil = b""
+                    if not teil:
+                        raise Fehler("fw_kaputt")
+                    f.write(teil)
+                    rest -= len(teil)
+            paket = os.path.join(ziel, "paket")
+            firmware_auspacken(datei, paket)
+            os.remove(datei)
+            programm = os.path.join(paket, PROGRAMM)
+            if os.path.exists(programm):
+                os.chmod(programm, 0o755)
+                code, text = ausfuehren(programm, "--version", zeit=60)
+            else:                                          # Quellpaket: nur wo die Bibliotheken schon da sind
+                code, text = ausfuehren("/usr/bin/python3", "-B", "-c", "import sys, rtmidi, PIL; sys.path.insert(0, sys.argv[1]); import pult; print(pult.PULT_VERSION)", paket, zeit=60)
+            version = re.search(r"\d+(\.\d+)+", text)
+            if code or not version:
+                logging.warning("Firmware: %s", text[-500:])
+                raise Fehler("fw_geraet")
+            code, text = ausfuehren("systemd-run", "--unit=digihub-update", "--collect", f"--property=StandardOutput=file:{UPDATE_LOG}", "--property=StandardError=inherit",
+                                    "sh", "-c", 'sh "$0/paket/install.sh"; c=$?; rm -rf "$0"; exit $c', ziel)
+            if code:
+                logging.warning("Firmware: %s", text)
+                raise Fehler("update")
+            logging.info("Firmware: installing %s", version[0])
+            return version[0]
+        except BaseException:
+            shutil.rmtree(ziel, ignore_errors=True)
+            raise
+        finally:
+            self.fw_sperre.release()
+
+
+def firmware_auspacken(datei, ziel):
+    """Das Paket vom Bau (tar.gz mit einem Ordner). Nur Dateien und Ordner, nichts ausserhalb von ziel"""
+    with open(datei, "rb") as f:
+        anfang = f.read(6)
+    if anfang == b"\xfd7zXZ\0":
+        raise Fehler("fw_img")
+    if anfang[:2] != b"\x1f\x8b":
+        raise Fehler("fw_fremd")
+    summe = 0
+    try:
+        with tarfile.open(datei, "r:gz") as t:
+            for m in t:
+                teile = m.name.split("/")[1:]
+                if not m.name.startswith(PROGRAMM + "_") or not (m.isfile() or m.isdir()) or any(x in ("", ".", "..") for x in teile):
+                    raise Fehler("fw_fremd")
+                weg = os.path.join(ziel, *teile)
+                if m.isdir():
+                    os.makedirs(weg, exist_ok=True)
+                    continue
+                summe += m.size
+                if summe > MAX_ENTPACKT or not teile:
+                    raise Fehler("fw_fremd")
+                os.makedirs(os.path.dirname(weg), exist_ok=True)
+                with t.extractfile(m) as aus, open(weg, "wb") as ein:
+                    shutil.copyfileobj(aus, ein)
+    except (tarfile.TarError, EOFError, zlib.error, gzip.BadGzipFile):
+        raise Fehler("fw_kaputt") from None
+    da = [os.path.isfile(os.path.join(ziel, *x.split("/"))) for x in ("install.sh", "digihub-pult.service", "box/einbau.sh")]
+    if not all(da) or not any(os.path.isfile(os.path.join(ziel, x)) for x in (PROGRAMM, "digihub_pult.py")):
+        raise Fehler("fw_fremd")
+
 
 ZEITZONEN = {"DE": "Berlin", "AT": "Vienna", "CH": "Zurich", "BE": "Brussels", "CZ": "Prague", "DK": "Copenhagen", "ES": "Madrid", "FR": "Paris", "GB": "London",
              "IT": "Rome", "LU": "Luxembourg", "NL": "Amsterdam", "PL": "Warsaw", "SE": "Stockholm"}
@@ -648,6 +739,8 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return self.antwort(400)
+        if self.path == "/api/firmware":
+            return self.firmware(box, ip, n)
         roh = self.rfile.read(n) if 0 < n <= MAX_BODY else b""          # auch vor einem Nein lesen, sonst bricht die Verbindung manchmal vor der Antwort ab
         # der eigene Kopf verhindert, dass eine fremde Seite im selben Browser etwas ausloest
         if ip is None or not self.host_ok() or self.headers.get("X-DigiHub") != "1":
@@ -660,8 +753,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self.antwort(400)
-        m = re.search(r"(?:^|;\s*)sitzung=([\w-]+)", self.headers.get("Cookie") or "")
-        drin = bool(m) and box.angemeldet(m[1])
+        drin = self.drin(box)
         try:
             self.aufgabe(box, ip, d, drin)
         except Fehler as exc:
@@ -670,10 +762,30 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             logging.error("Box: %s", exc)
             self.json({"fehler": "speichern"})
 
+    def drin(self, box):
+        m = re.search(r"(?:^|;\s*)sitzung=([\w-]+)", self.headers.get("Cookie") or "")
+        return bool(m) and box.angemeldet(m[1])
+
+    def firmware(self, box, ip, n):
+        """Die einzige grosse Anfrage. Erst pruefen, wer fragt, dann lesen"""
+        if ip is None or not self.host_ok() or self.headers.get("X-DigiHub") != "1":
+            return self.antwort(403)
+        if not self.drin(box):
+            return self.antwort(401)
+        if not 0 < n <= MAX_FIRMWARE:
+            return self.antwort(413)
+        try:
+            self.json({"ok": True, "version": box.firmware(self.rfile, n)})
+        except Fehler as exc:
+            self.json({"fehler": str(exc)})
+        except OSError as exc:
+            logging.error("Firmware: %s", exc)
+            self.json({"fehler": "speichern"})
+
     def aufgabe(self, box, ip, d, drin):
         was = self.path
         if was == "/api/start":
-            return self.json({"angemeldet": drin, "offen": box.offen(ip), "neu": not box.ablage.hat_passwort, "sprache": konfig.sprache()})
+            return self.json({"angemeldet": drin, "offen": box.offen(ip), "neu": not box.ablage.hat_passwort, "sprache": konfig.sprache(), "start": START})
         if was in ("/api/anmelden", "/api/passwort"):
             if was == "/api/anmelden":
                 k = box.anmelden(str(d.get("passwort") or ""))

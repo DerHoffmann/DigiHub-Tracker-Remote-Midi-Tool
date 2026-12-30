@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Raspberry Pi image on a normal PC (Debian, Ubuntu, WSL Debian). On Windows: build_raspberry.bat
 #   sudo bash build_raspberry.sh
-# Result: dist-raspberry/DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz
+# Result: dist-raspberry/DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi_master.img.xz for a new SD card
+#         and ..._raspberry-pi_update.bin for the button "Import firmware" on the setup page
 # The first run downloads Raspberry Pi OS Lite (about 560 MB, kept in build/) and needs about 6 GB of free space while building.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"

@@ -1,11 +1,13 @@
 """Weboberflaeche des Raspberry-Pi-Images: echtes HTTP, aber nmcli und iw sind nachgestellt.   python tests/test_box.py"""
 import http.client
 import ipaddress
+import io
 import json
 import os
 import socket
 import ssl
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -118,12 +120,12 @@ class BoxTest(unittest.TestCase):
 
     # ---------------------------------------------------- Weboberflaeche
     def test_ohne_anmeldung_geht_nichts(self):
-        self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": True, "sprache": ""})
+        self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": True, "sprache": "", "start": box.START})
         for was in ("stand", "tracker", "wlan", "suchen", "neustart", "fertig", "update", "update_suchen", "wlan_vergessen", "display"):
             self.api(was, status=401)
         self.einrichten()
         self.keks = ""
-        self.assertEqual(self.api("start"), {"angemeldet": False, "offen": False, "neu": False, "sprache": ""})
+        self.assertEqual(self.api("start"), {"angemeldet": False, "offen": False, "neu": False, "sprache": "", "start": box.START})
         self.api("passwort", {"passwort": "fremder-versuch"}, status=401)
         self.assertEqual(self.api("anmelden", {"passwort": "falsch-falsch"}), {"fehler": "passwort_falsch"})
         self.assertEqual(self.api("anmelden", {"passwort": "mein-passwort"}), {"ok": True})
@@ -261,6 +263,67 @@ class BoxTest(unittest.TestCase):
         for falsch in (0, 3, "2", True, None):
             self.assertEqual(self.api("profil", {"profil": falsch}), {"fehler": "speichern"})
 
+    # ---------------------------------------------------- Firmware
+    def paket(self, *mehr, ohne="", art="w:gz"):
+        puffer, o = io.BytesIO(), box.PROGRAMM + "_1.18/"
+        with tarfile.open(fileobj=puffer, mode=art) as t:
+            for name in (o + box.PROGRAMM, o + "install.sh", o + "digihub-pult.service", o + "box/einbau.sh", *mehr):
+                m = name if isinstance(name, tarfile.TarInfo) else tarfile.TarInfo(name)
+                if m.name != o + ohne:
+                    m.size = 3 if m.isfile() else 0
+                    t.addfile(m, io.BytesIO(b"abc") if m.isfile() else None)
+        return puffer.getvalue()
+
+    def import_(self, roh, laenge=None, status=200, **kopf):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(c.close)
+        c.putrequest("POST", "/api/firmware")
+        for k, v in {"X-DigiHub": "1", "Cookie": self.keks, "Content-Length": str(laenge or len(roh)), **kopf}.items():
+            c.putheader(k, v)
+        c.endheaders()
+        c.send(roh)
+        if laenge:
+            c.sock.shutdown(socket.SHUT_WR)                      # mittendrin abgebrochen
+        r = c.getresponse()
+        self.assertEqual(r.status, status)
+        return json.loads(r.read()) if status == 200 else None
+
+    def test_firmware_importieren(self):
+        gut, rufe, ordner = self.paket(), [], os.path.join(self.d, "firmware")
+        antwort = {"--version": (0, "1.18\n"), "systemd-run": (0, "")}
+
+        def lauf(*a, **k):
+            rufe.append(a)
+            return next(v for n, v in antwort.items() if n in a)
+        with mock.patch.object(box, "ausfuehren", side_effect=lauf):
+            self.import_(gut, status=401)
+            self.einrichten()
+            self.import_(gut, status=403, **{"X-DigiHub": "0"})
+            with mock.patch.object(box, "MAX_FIRMWARE", 10):
+                self.import_(gut, status=413)
+            link = tarfile.TarInfo(box.PROGRAMM + "_1.18/link")
+            link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            schlecht = [(b"\xfd7zXZ\0" + b"x" * 99, "fw_img"), (b"PK" * 50, "fw_fremd"), (gut[:len(gut) // 2], "fw_kaputt"), (gut[:20] + b"\xff" * 40, "fw_kaputt"), (self.paket(ohne="install.sh"), "fw_fremd"),
+                        (self.paket(ohne=box.PROGRAMM), "fw_fremd"), (self.paket(box.PROGRAMM + "_1.18/../../boese"), "fw_fremd"), (self.paket("/etc/boese"), "fw_fremd"), (self.paket(link), "fw_fremd")]
+            for roh, fehler in schlecht:
+                self.assertEqual((self.import_(roh), os.path.exists(ordner)), ({"fehler": fehler}, False), fehler)
+            self.assertEqual(self.import_(gut[:50], laenge=len(gut)), {"fehler": "fw_kaputt"})
+            with mock.patch.object(box, "MAX_ENTPACKT", 5):
+                self.assertEqual(self.import_(gut), {"fehler": "fw_fremd"})
+            self.assertEqual(rufe, [])                                               # bis hier wurde nichts ausgefuehrt
+            antwort["--version"] = (1, "Exec format error")                          # Paket fuer einen anderen Prozessor
+            self.assertEqual(self.import_(gut), {"fehler": "fw_geraet"})
+            self.assertFalse(any("systemd-run" in a for a in rufe))
+            antwort["--version"] = (0, "1.18\n")
+            self.assertEqual(self.import_(gut), {"ok": True, "version": "1.18"})
+            self.assertEqual((rufe[-1][0], rufe[-1][1], rufe[-1][-1]), ("systemd-run", "--unit=digihub-update", ordner))
+            self.assertTrue(os.path.isfile(os.path.join(ordner, "paket", "box", "einbau.sh")))
+            with mock.patch.object(box, "aktiv", return_value=True):                 # laeuft schon: dessen Dateien bleiben
+                self.assertEqual(self.import_(gut), {"fehler": "taetig"})
+            self.assertTrue(os.path.isdir(ordner))
+            antwort["systemd-run"] = (1, "")
+            self.assertEqual((self.import_(gut), os.path.exists(ordner)), ({"fehler": "update"}, False))
+
     def test_raum_am_hdmi(self):
         self.api("schirm", {"an": True, "pin": "4711"}, status=401)
         self.einrichten()
@@ -377,7 +440,7 @@ class BoxTest(unittest.TestCase):
         self.keks = ""
         self.api("passwort", {"passwort": "aus-dem-lan"}, status=401)               # neues Passwort nur am Hotspot
         with mock.patch.object(box.Anfrage, "client", return_value=ipaddress.ip_address("10.42.0.20")):
-            self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": False, "sprache": ""})
+            self.assertEqual(self.api("start"), {"angemeldet": False, "offen": True, "neu": False, "sprache": "", "start": box.START})
             self.assertEqual(self.api("passwort", {"passwort": "neues-passwort"}), {"ok": True})
             self.keks = ""
             self.api("passwort", {"passwort": "noch-eins-1"}, status=401)           # nur einmal

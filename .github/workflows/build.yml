@@ -159,7 +159,9 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: image
-          path: image/*.img.xz
+          path: |
+            image/*.img.xz
+            image/*.bin
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
@@ -183,6 +185,6 @@ jobs:
       - name: Check version
         run: test "$TAG" = "v$(python3 -c 'import pult; print(pult.PULT_VERSION)')"
       - name: Checksums for the Linux installer
-        run: cd packages && sha256sum *.tar.gz *.img.xz > SHA256SUMS && cat SHA256SUMS
+        run: cd packages && sha256sum *.tar.gz *.img.xz *.bin > SHA256SUMS && cat SHA256SUMS
       - name: Create draft
         run: gh release create "$TAG" packages/* --draft --verify-tag --title "DigiHub-Tracker-Remote-Midi-Tool $TAG" --generate-notes
