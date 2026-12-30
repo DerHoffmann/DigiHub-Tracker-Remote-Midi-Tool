@@ -84,7 +84,8 @@ pruefe "Seite auch mit https" bis 10 sh -c "ip netns exec handy curl -sk -m 10 h
 motd() { [[ "$(im cat /run/digihub-web/motd)" == *"$SSID"*digihub-setup* ]]; }
 pruefe "Begruessung mit Hotspot und QR-Code" bis 15 motd
 pruefe "Begruessung im Terminal" sh -c "systemd-run -q -M probe --pipe --wait run-parts /etc/update-motd.d | grep -q '▀'"
-pruefe "Begruessung vor der Anmeldung am Monitor" sh -c "systemd-run -q -M probe --pipe --wait agetty --show-issue | grep -q digihub-setup"
+vor_anmeldung() { im script -qec "agetty --show-issue" /dev/null | grep -q digihub-setup; }
+pruefe "Begruessung vor der Anmeldung am Monitor" vor_anmeldung
 pruefe "Seite oeffnet sich von selbst" sh -c "ip netns exec handy curl -s -m 10 -o /dev/null -w '%{redirect_url}' --resolve captive.apple.com:80:$ADR http://captive.apple.com/hotspot-detect.html | grep -qx http://$ADR/"
 pruefe "jeder Name fuehrt zur Seite" sh -c "ip netns exec handy dig +short +time=5 @$ADR captive.apple.com | grep -qx $ADR"
 pruefe "ohne Anmeldung gesperrt" sh -c "ip netns exec handy curl -s -o /dev/null -w '%{http_code}' -H 'X-DigiHub: 1' -d '{}' http://$ADR/api/stand | grep -qx 401"
@@ -95,22 +96,6 @@ pruefe "auch mit LAN kein Weg vom Hotspot ins LAN" sh -c "! ip netns exec handy 
 pruefe "Zugangsdaten importieren" hat tracker ok '{"datei": "{\"ip\": \"10.77.0.1\", \"port\": 8100, \"schluessel\": \"geheim\"}"}'
 pruefe "Pult-Dienst verbindet sich mit dem Tracker" bis 25 hat stand '"zustand": "verbunden"' || { api stand; log; }
 pruefe "Seite im LAN" sh -c "curl -s -m 10 http://10.77.0.2/ | grep -q 'DigiHub Midi'"
-# another program takes port 80 and 443
-im systemctl stop digihub-box; sleep 1
-for p in 80 443; do im systemd-run -q --unit=fremd$p /usr/bin/python3 -m http.server $p; done; sleep 2
-im systemctl start digihub-box
-pruefe "Port 80 belegt: Seite auf 8080" bis 40 sh -c "curl -s -m 5 http://10.77.0.2:8080/ | grep -q 'DigiHub Midi'"
-pruefe "Port 443 belegt: https auf 8443" bis 20 sh -c "curl -sk -m 5 https://10.77.0.2:8443/ | grep -q 'DigiHub Midi'"
-belegt() { im digihub-midi --qr | tee /dev/stderr | grep -q "8080"; }
-pruefe "Terminal nennt den anderen Port" belegt
-wer_ist_es() { im ss -Hltnp 'sport = :80' | grep -q python3; }
-pruefe "belegendes Programm wird gefunden" wer_ist_es
-im systemctl stop fremd80 fremd443
-sed -i 's/^WEB_PORT=.*/WEB_PORT=8090/' "$R/etc/digihub-midi.conf"; im systemctl restart digihub-box
-pruefe "Port aus der Einstellungsdatei" bis 30 sh -c "curl -s -m 5 http://10.77.0.2:8090/ | grep -q 'DigiHub Midi'"
-sed -i 's/^WEB_PORT=.*/WEB_PORT=80/' "$R/etc/digihub-midi.conf"; im systemctl restart digihub-box
-pruefe "wieder auf Port 80" bis 30 sh -c "curl -s -m 5 http://10.77.0.2/ | grep -q 'DigiHub Midi'"
-rm -f "$K"; pruefe "danach wieder anmelden" bis 60 hat anmelden ok '{"passwort": "probe-passwort"}'
 pruefe "WLAN-Liste antwortet" hat suchen netze
 # room view: real cage, WebKit and service, but without graphics hardware (the container has no HDMI and no screens)
 aus_ab_werk() { [ "$(im systemctl is-enabled digihub-schirm)" = disabled ]; }
@@ -126,6 +111,22 @@ pruefe "Raum-Ansicht ist aus" sh -c '! systemctl -q -M probe is-active digihub-s
 pruefe "Hotspot ausschalten" hat fertig ok
 sleep 6
 pruefe "Hotspot ist aus" hotspot_aus
+
+# another program takes port 80 and 443
+im systemctl stop digihub-box; sleep 1
+for p in 80 443; do im systemd-run -q --unit=fremd$p /usr/bin/python3 -m http.server $p; done; sleep 2
+im systemctl start digihub-box
+pruefe "Port 80 belegt: Seite auf 8080" bis 40 sh -c "curl -s -m 5 http://10.77.0.2:8080/ | grep -q 'DigiHub Midi'"
+pruefe "Port 443 belegt: https auf 8443" bis 20 sh -c "curl -sk -m 5 https://10.77.0.2:8443/ | grep -q 'DigiHub Midi'"
+belegt() { im digihub-midi --qr | tee /dev/stderr | grep -q "8080"; }
+pruefe "Terminal nennt den anderen Port" belegt
+wer_ist_es() { im ss -Hltnp 'sport = :80' | grep -q python3; }
+pruefe "belegendes Programm wird gefunden" wer_ist_es
+im systemctl stop fremd80 fremd443
+sed -i 's/^WEB_PORT=.*/WEB_PORT=8090/' "$R/etc/digihub-midi.conf"; im systemctl restart digihub-box
+pruefe "Port aus der Einstellungsdatei" bis 30 sh -c "curl -s -m 5 http://10.77.0.2:8090/ | grep -q 'DigiHub Midi'"
+sed -i 's/^WEB_PORT=.*/WEB_PORT=80/' "$R/etc/digihub-midi.conf"; im systemctl restart digihub-box
+pruefe "wieder auf Port 80" bis 30 sh -c "curl -s -m 5 http://10.77.0.2/ | grep -q 'DigiHub Midi'"
 
 # WLAN: das zweite Funkgeraet wird zum Router
 allein; ip netns exec handy ip addr flush dev "$H"

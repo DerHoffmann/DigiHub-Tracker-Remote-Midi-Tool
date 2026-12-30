@@ -159,6 +159,8 @@ class Netz:
         self.lauf("rfkill", "unblock", "wifi")
         self.nm("radio", "wifi", "on")
         self.nm("con", "delete", WLAN_NEU)                 # Rest von einem Stromausfall mitten im Verbinden
+        if self.nm("con", "down", HOTSPOT, zeit=45)[0] == 0:          # lief noch, weil nur die Seite neu gestartet ist (Update, anderer Port)
+            self.netz_zuletzt = time.monotonic() - OHNE_NETZ_S       # ohne anderes Netz kommt er gleich nach der WLAN-Suche wieder
 
     def geraete(self):
         """{"ethernet": [(Name, verbunden)], "wifi": [...]}"""

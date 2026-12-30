@@ -58,6 +58,8 @@ class Funk:
                 return 4, "Secrets were required"
             self.an = name
         elif "down" in a:
+            if self.an != name:
+                return 10, "not an active connection"
             self.an = "" if self.an == name else self.an
         elif "show" in a and name:
             return (0, "Saal: Nord") if name in self.profile else (10, "")
@@ -305,6 +307,19 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.funk.an, box.WLAN)
         self.assertFalse(self.netz.verbinden("Gast 2", "falsch-falsch", "DE"))                         # das alte WLAN bleibt
         self.assertEqual(self.funk.an, box.WLAN)
+
+    def test_neustart_der_seite_bei_laufendem_hotspot(self):
+        """Update oder anderer Port: der Hotspot laeuft im NetworkManager weiter, die Seite weiss davon nichts mehr"""
+        self.netz.schritt()
+        self.einrichten()
+        for lan, danach in ((False, box.HOTSPOT), (True, "")):
+            self.funk.an, self.funk.lan = box.HOTSPOT, lan
+            self.neu_starten()
+            self.netz.vorbereiten()
+            self.assertEqual(self.funk.an, "")
+            self.netz.schritt()
+            self.assertEqual((self.funk.an, self.netz.hotspot), (danach, bool(danach)))
+            self.assertTrue(self.netz.liste)                      # die Suche klappt nur ohne Hotspot
 
     def test_wlan_weg_und_wieder_da(self):
         self.netz.schritt()
