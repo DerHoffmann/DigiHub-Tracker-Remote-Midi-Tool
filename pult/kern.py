@@ -20,6 +20,8 @@ PAUSE_S = 60.0             # Pause, wenn der Tracker den Schluessel ablehnt
 AUSFALL = 2                # so viele Abfragen muessen scheitern, bis die Verbindung als weg gilt
 BLINKEN_S = 0.25           # Takt fuer Geraete, die nicht selbst blinken koennen
 RUHE_PROZENT = 25          # so hell ist es nach langer Ruhe noch, gemessen an der eingestellten Helligkeit
+LAMPEN_JE_TAKT = 12        # alle auf einmal verschluckt ein Geraet am Raspberry Pi, dann bleibt ein Teil vom alten Bild stehen
+NACHZIEHEN_S = 0.3         # so lange nach einer Aenderung bekommt die Lampe ihren Stand noch einmal
 LAMPENTEST_S = 0.4         # so lange zeigt der Lampentest jede Farbe
 GRUND_S = 4.0              # so lange steht der Grund dafuer im Display
 DREHEN_S = 1.5             # so lange zeigt das Display den selbst gerechneten Wert eines Drehreglers, danach wieder den vom Tracker
@@ -113,6 +115,7 @@ class Pult:
         self.gehalten = {}                    # Stopp-Taste -> seit wann gedrueckt
         self.hinweis = {}                     # Taste -> bis wann sie "nicht ausgefuehrt" zeigt
         self.gezeichnet = {}                  # was das Geraet gerade zeigt
+        self.nachziehen = {}                  # Lampe -> wann sie noch einmal gesendet wird, falls ein Befehl verloren ging
         self.lauf = 0                         # steigt bei neuen Einstellungen: alte Antworten gelten dann nicht mehr
         self.rechner = ("", {})               # Angaben zum Rechner und der MIDI-Anschluss, zu dem sie gehoeren
         self.faeden = []
@@ -556,14 +559,23 @@ class Pult:
                             del self.gehalten[nr]
                             self._auftrag(nr, True)
                     if self.midi.port:
+                        frei = LAMPEN_JE_TAKT
                         aus = int(jetzt / BLINKEN_S) % 2
                         selbst = getattr(self.midi, "selbst_blinken", False)
                         for n, was in self.bild().items():
                             if selbst and was[1] == "blinkt":
                                 was = (was[0], "aus") if aus else (was[0], "hell", *was[2:])
                             if self.gezeichnet.get(n) != was:
+                                if not frei:                  # der Rest kommt im naechsten Takt
+                                    break
+                                frei -= 1
                                 self.midi.lampe(n, *was)
                                 self.gezeichnet[n] = was
+                                self.nachziehen[n] = jetzt + NACHZIEHEN_S
+                        for n in [n for n, wann in self.nachziehen.items() if jetzt >= wann][:frei]:
+                            del self.nachziehen[n]
+                            if n in self.gezeichnet:
+                                self.midi.lampe(n, *self.gezeichnet[n])
                         for z, text in enumerate(self.schirm() if getattr(self.midi, "hat_schirm", False) else ()):
                             if self.gezeichnet.get(("schirm", z)) != text:
                                 self.midi.schirm(z, text)
@@ -575,7 +587,9 @@ class Pult:
                     self.gezeichnet = {}
         with self.sperre:
             try:
-                for n in self.midi.felder:
+                for i, n in enumerate(self.midi.felder):
+                    if i and i % LAMPEN_JE_TAKT == 0:
+                        time.sleep(0.015)
                     self.midi.lampe(n, "white", "aus")
                 self.midi.schliessen()
             except Exception:

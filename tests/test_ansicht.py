@@ -93,6 +93,26 @@ class AnsichtTest(unittest.TestCase):
             self.a.schritt(z)
         return self.a.zustand
 
+    def test_pult_vom_tracker_abgelehnt(self):
+        self.assertEqual([ansicht.abgelehnt(s) for s in ({}, {"zustand": "verbunden"}, {"zustand": "abgelehnt", "meldung": "Schluessel falsch"},
+                          {"zustand": "abgelehnt", "meldung": "Dieses Pult ist gesperrt"})], ["", "", "schluessel", "pult_gesperrt"])
+        self.assertEqual(self.schritte(0), "laeuft")
+        self.c["abgelehnt"] = "schluessel"
+        self.schritte(1, 2, 90)
+        self.assertIn("<h1>Schlüssel unbekannt</h1>", self.f.gezeigt[-1])
+        self.assertEqual((self.t.sitzungen, len(self.t.pins), len(self.f.gezeigt)), (set(), 1, 3))      # abgemeldet, kein neuer Versuch, Seite nur einmal
+        self.c["abgelehnt"] = "pult_gesperrt"
+        self.schritte(91)
+        self.assertIn("<h1>Pult gesperrt</h1>", self.f.gezeigt[-1])
+        self.c["abgelehnt"] = ""
+        self.assertEqual(self.schritte(92), "laeuft")                                                   # von selbst wieder da
+        self.c["pin"] = "0000"
+        self.assertEqual(self.schritte(93), "pin_falsch")
+        for z in range(100, 400, 50):
+            self.c["abgelehnt"] = "" if z % 100 else "schluessel"
+            self.schritte(z)
+        self.assertEqual((self.t.pins.count("0000"), "PIN stimmt nicht" in self.f.gezeigt[-1]), (1, True))          # die falsche PIN geht nicht noch einmal hinaus
+
     def test_ip_adresse_auf_der_hinweisseite(self):
         netz = ["2: eth0    inet 192.168.1.50/24 brd 192.168.1.255 scope global dynamic eth0\n3: wlan0    inet 10.42.0.1/24 brd 10.42.0.255 scope global wlan0\n"]
         wo = ansicht.Adressen("http://digihub-midi.local", lambda *a, zeit: (0, netz[0]))

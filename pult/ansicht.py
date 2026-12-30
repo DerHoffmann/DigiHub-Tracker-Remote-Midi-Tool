@@ -33,6 +33,8 @@ WAECHTER = """(() => { const nur = %s; window.__dhUhr = %d;
   return !!window.__dhEnde; })()"""
 
 DE = {"start": ("Verbinde …", ""), "leer": ("Noch nicht eingerichtet", "Bitte zuerst im Remote Midi Tool die Verbindung zum Tracker eintragen."),
+      "schluessel": ("Schlüssel unbekannt", "Der Tracker kennt den Schlüssel dieses Pults nicht. Bitte im Tracker unter Remote MIDI die Zugangsdaten neu holen und im Remote Midi Tool eintragen."),
+      "pult_gesperrt": ("Pult gesperrt", "Dieses Pult wurde im Tracker gesperrt. Nach dem Freigeben geht es innerhalb einer Minute von selbst weiter."),
       "pin_fehlt": ("PIN fehlt", "Bitte im Remote Midi Tool die PIN für den Raum-Bediener eintragen. Sie wird im Tracker beim Raum festgelegt."),
       "pin_falsch": ("PIN stimmt nicht", "Der Tracker lehnt die PIN ab. Bitte im Remote Midi Tool neu eintragen."),
       "pin_rolle": ("Falsche PIN-Art", "Bitte die PIN für den Raum-Bediener nehmen, nicht die für Techniker oder alle Räume."),
@@ -40,12 +42,21 @@ DE = {"start": ("Verbinde …", ""), "leer": ("Noch nicht eingerichtet", "Bitte 
       "getrennt": ("Keine Verbindung zum Tracker", "Verbindet sich von selbst neu."),
       "web_aus": ("Weboberfläche nicht gefunden", "Bitte im Tracker die Weboberfläche einschalten. Es geht dann von selbst weiter.")}
 EN = {"start": ("Connecting …", ""), "leer": ("Not set up yet", "Please enter the connection to the tracker in the Remote Midi Tool first."),
+      "schluessel": ("Unknown key", "The tracker does not know the key of this desk. Please get the access data again in the tracker under Remote MIDI and enter it in the Remote Midi Tool."),
+      "pult_gesperrt": ("Desk blocked", "This desk was blocked in the tracker. After it is allowed again, it continues by itself within a minute."),
       "pin_fehlt": ("PIN missing", "Please enter the PIN of the room operator in the Remote Midi Tool. It is set for the room in the tracker."),
       "pin_falsch": ("Wrong PIN", "The tracker rejects the PIN. Please enter it again in the Remote Midi Tool."),
       "pin_rolle": ("Wrong kind of PIN", "Please use the PIN of the room operator, not the one for technicians or all rooms."),
       "gesperrt": ("Sign-in locked", "A wrong PIN was entered too often in the tracker. It continues by itself shortly."),
       "getrennt": ("No connection to the tracker", "Reconnects by itself."),
       "web_aus": ("Web interface not found", "Please turn on the web interface in the tracker. It then continues by itself.")}
+
+
+def abgelehnt(stand):
+    """Stand vom Pult -> Hinweis fuer den Bildschirm, wenn der Tracker das Pult ablehnt, sonst "" """
+    if stand.get("zustand") != "abgelehnt":
+        return ""
+    return "pult_gesperrt" if "gesperrt" in str(stand.get("meldung")).lower() else "schluessel"
 
 
 def hinweis(zustand, deutsch=True, adresse=None):
@@ -125,7 +136,7 @@ def adresse(ip, port, sitzung, raum):
 
 
 class Ansicht:
-    """Haelt die Ansicht am Laufen. laden() -> {"profil", "ip", "port", "pin", "bedienen", "deutsch"}
+    """Haelt die Ansicht am Laufen. laden() -> {"profil", "ip", "port", "pin", "bedienen", "deutsch"}, dazu "abgelehnt": Hinweis von abgelehnt()
     fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen."""
 
     def __init__(self, fenster, laden, zu=None, einrichten=None, melden=lambda zustand, raum: None):
@@ -151,6 +162,9 @@ class Ansicht:
         if zustand != self.zustand:
             logging.info("Room view: %s", zustand)
         self.zustand = zustand
+        self._zeigen(zustand, deutsch)
+
+    def _zeigen(self, zustand, deutsch):
         wo = self.einrichten() if self.einrichten else None
         if self._gezeigt != (zustand, deutsch, wo):           # auch wenn sich nur die IP-Adresse aendert
             self.fenster.html(hinweis(zustand, deutsch, wo))
@@ -166,6 +180,10 @@ class Ansicht:
             self.abmelden()
             self._zugang, self._naechste, self._ausfall = zugang, 0.0, 0
             self._setzen("start", c["deutsch"])
+        abgelehnt = c.get("abgelehnt")
+        if abgelehnt and self._sitzung:                       # der Tracker will dieses Pult nicht: auch den Raum nicht mehr zeigen
+            self.abmelden()
+            self.zustand, self._naechste = "start", 0.0
         if self._gezeigt:
             try:
                 if self.fenster.js(WAECHTER % ("false" if c["bedienen"] else "true", self._uhr) if self._sitzung else "!!window.__dhEnde") and self.zu:
@@ -173,7 +191,9 @@ class Ansicht:
                     return True
             except (OSError, RuntimeError):                   # Seite laedt gerade
                 pass
-        if self._sitzung:
+        if abgelehnt:                                         # self.zustand bleibt, sonst ginge danach eine falsche PIN noch einmal hinaus
+            self._zeigen(abgelehnt, c["deutsch"])
+        elif self._sitzung:
             if jetzt >= self._pruefen:
                 self._pruefen = jetzt + PRUEFEN_S
                 self._noch_da(c["deutsch"])
@@ -290,14 +310,14 @@ class Adressen:
 
 def am_hdmi(befehl=("/usr/bin/python3", BILD)):
     import signal
-    from pult.box import ADRESSE, ausfuehren
+    from pult.box import ADRESSE, ausfuehren, pult_stand
 
     def laden():
         """Jedes Mal neu lesen: Profil, PIN und Wahl aendert die Seite zum Einrichten"""
         c = konfig.laden()
         if konfig.deutsch_ohne_fenster() != deutsch:          # der Browser nimmt die Sprache nur beim Start an, systemd startet neu
             a.ende.set()
-        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": konfig.ansicht()["bedienen"], "deutsch": deutsch}
+        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": konfig.ansicht()["bedienen"], "deutsch": deutsch, "abgelehnt": abgelehnt(pult_stand())}
 
     def melden(zustand, raum):
         with open(STAND + ".tmp", "w", encoding="utf-8") as f:

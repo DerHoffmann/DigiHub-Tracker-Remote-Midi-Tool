@@ -278,9 +278,10 @@ class Programm(unittest.TestCase):
     def test_lampentest_beim_anschliessen(self):
         gesehen = []
         self.m.testfarben = ["red", "green", "blue", "white"]
-        self.m.lampe = lambda n, farbe, art: (self.m.led.__setitem__(n, (farbe, art)), n == 79 and gesehen.append((farbe, art)))
+        self.m.lampe = lambda n, farbe, art: (self.m.led.__setitem__(n, (farbe, art)), n == 79 and gesehen[-1:] != [(farbe, art)] and gesehen.append((farbe, art)))          # jeder Stand kommt zur Sicherheit zweimal
         self.m.steckt = False
         self.assertTrue(bis(lambda: not self.m.port))
+        gesehen.clear()
         self.m.steckt = True
         self.assertTrue(bis(lambda: ("white", "aus") in gesehen))
         self.assertEqual(gesehen, [(f, "hell") for f in self.m.testfarben] + [("white", "aus")])
@@ -394,6 +395,23 @@ class Programm(unittest.TestCase):
         self.assertTrue(self.zeigt(_1=("red", "hell")))
         self.t.mehr = {"dim_min": "x", "off_min": True}           # unbrauchbare Angaben: kein Dimmen
         self.assertTrue(bis(lambda: self.p.off_min == 0))
+
+    def test_verlorene_lampenbefehle_heilen(self):
+        """Ein Geraet, das nur 20 Befehle auf einmal vertraegt, und eines, das mittendrin welche verliert"""
+        lampe, zeiten, weg = self.m.lampe, [], []
+
+        def eng(n, *was):
+            jetzt = time.monotonic()
+            zeiten[:] = [z for z in zeiten if jetzt - z < 0.01] + [jetzt]
+            if len(zeiten) > 20 or 40 <= n < 64 and n not in weg:
+                weg.append(n)
+                return
+            lampe(n, *was)
+        self.m.lampe = eng
+        with self.p.sperre:
+            self.p.test_farben, self.p.test_beginn = ["blue"], time.monotonic() + 0.6          # Bild fuer alle Lampen
+        self.assertTrue(bis(lambda: all(self.m.led.get(n) == ("blue", "hell") for n in range(80)), 0.95))
+        self.assertEqual(sorted(weg), list(range(40, 64)))
 
     def test_ohne_verbindung_laeuft_ruhig_ein_ring(self):
         self.t.status, gesehen = 503, []

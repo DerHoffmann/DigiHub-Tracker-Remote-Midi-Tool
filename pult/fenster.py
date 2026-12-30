@@ -186,7 +186,8 @@ class Bruecke:
     # Raum-Ansicht
     def _ansicht_laden(self):
         c = self._pult.cfg
-        return {"profil": c["profil"], "ip": c["ip"], "port": c["port"], "pin": self._pin, "bedienen": self._ansicht["bedienen"], "deutsch": self._pult.deutsch}
+        return {"profil": c["profil"], "ip": c["ip"], "port": c["port"], "pin": self._pin, "bedienen": self._ansicht["bedienen"], "deutsch": self._pult.deutsch,
+                "abgelehnt": ansicht.abgelehnt(self._pult.stand())}
 
     def _ansicht_zu(self):
         self._ansicht["an"] = False
@@ -202,7 +203,7 @@ class Bruecke:
 
     def _ansicht_stand(self):
         a = self._raum.ansicht
-        return {**self._ansicht, "hat_pin": bool(self._pin), "zustand": a.zustand if a and self._ansicht["an"] else "", "raum": a.raum if a else ""}
+        return {**self._ansicht, "hat_pin": bool(self._pin), "zustand": (ansicht.abgelehnt(self._pult.stand()) or a.zustand) if a and self._ansicht["an"] else "", "raum": a.raum if a else ""}
 
     def ansicht(self, neu=None):
         """neu: "pin", "schirm", "bedienen", "an", was fehlt, bleibt. -> Stand mit den Bildschirmen"""
