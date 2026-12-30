@@ -16,7 +16,7 @@
 | [`pi-image`](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/tree/pi-image) | [![Build pi-image](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml/badge.svg?branch=pi-image)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml?query=branch%3Api-image) | [![Last commit pi-image](https://img.shields.io/github/last-commit/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/pi-image?label=)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/commits/pi-image) | Ready-made SD card for the Raspberry Pi with hotspot, setup page and OLED display, already part of `main` |
 | [`mac-version`](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/tree/mac-version) | [![Build mac-version](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml/badge.svg?branch=mac-version)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/actions/workflows/build.yml?query=branch%3Amac-version) | [![Last commit mac-version](https://img.shields.io/github/last-commit/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/mac-version?label=)](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/commits/mac-version) | First macOS version, already part of `main` |
 
-Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. What the buttons do is set centrally in the tracker. The Akai APC mini mk2 is the best fit, 15 more devices are listed in [midi_pulte/README.md](midi_pulte/README.md).
+Standalone software that connects a MIDI desk in a room to the DigiHub Tracker. What the buttons do is set centrally in the tracker. The Akai APC mini mk2 is the best fit, 15 more devices are listed in [midi_pulte/README.md](midi_pulte/README.md). On the Raspberry Pi and Linux, an [Elgato Stream Deck](#elgato-stream-deck) works too.
 
 **Requirement:** the tracker needs the `/pult/...` endpoints described in [INTERFACE.md](INTERFACE.md). Without them the program reports "No connection".
 
@@ -75,7 +75,7 @@ A ready-made SD card for the Raspberry Pi 3, 4, 5 and Zero 2 W, set up with a ph
 
 **You need:** a Raspberry Pi with its power supply, an SD card with at least 8 GB and a phone. **Everything on the SD card is erased.**
 
-1. Download `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` from the [latest release](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest) (about 840 MB, no need to unpack it).
+1. Download `DigiHub-Tracker-Remote-Midi-Tool_<version>_raspberry-pi.img.xz` from the [latest release](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/releases/latest) (about 850 MB, no need to unpack it).
 2. Write it to the SD card with one of these programs. Copying the file onto the card is not enough.
    - [balenaEtcher](https://etcher.balena.io/): **Flash from file**, choose the SD card, **Flash!**
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/): choose **Use custom** as the operating system, then the SD card. Skip its additional settings, they are not needed.
@@ -123,6 +123,24 @@ The script downloads the right package for your device, checks it and installs i
 - anything else, for example a 32-bit system: `..._linux_source.tar.gz` (Python files instead of a ready-made program)
 
 On Linux the key is stored unencrypted in a file that only the service can read.
+
+## Elgato Stream Deck
+
+*(1.17)* On the **Raspberry Pi and Linux**, a Stream Deck can be used instead of a MIDI desk, without the Elgato software. The keys show the texts and colours from the tracker, the meaning is the same as in the table below. Without a connection, the waiting ring runs across the keys.
+
+**Not yet tried on a real Stream Deck.** The Mini and the 15-key model were tested with a virtual USB device, the 32-key model not at all. Please [report](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/issues) how it works on yours.
+
+1. Create a normal desk in the tracker under **Remote MIDI** and set up the device as usual.
+2. Plug in only the Stream Deck. If a MIDI desk is connected too, the MIDI desk is used unless you select the Stream Deck.
+3. Assign the keys in the tracker. Its page shows 8 fields per row, and a Stream Deck uses the first ones of each row:
+
+| Model | Fields |
+|---|---|
+| Mini, 6 keys | first 3 fields in rows 1 and 2 |
+| Stream Deck, 15 keys | first 5 fields in rows 1 to 3 |
+| XL, 32 keys | all 8 fields in rows 1 to 4 |
+
+The Stream Deck +, Neo and Pedal are not supported. On Windows and Mac, this program does not use a Stream Deck.
 
 ## What the lights mean
 
