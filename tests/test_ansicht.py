@@ -233,6 +233,28 @@ class AnsichtTest(unittest.TestCase):
             self.a.laufen(0.01)
         self.assertEqual(self.t.sitzungen, set())                      # am Ende abgemeldet
 
+    def test_bild_fuer_den_monitor(self):
+        """Die Wahl geht jede Sekunde an die Seite, die Liste der Kameras zurueck an die Seite zum Einrichten"""
+        antwort, gemeldet = [""], []
+        self.f.js = lambda code: self.f.codes.append(code) or (antwort[0] if "tr-cams" in code else False)
+        self.a.melden = lambda *a: gemeldet.append(a)
+        self.schritte(0, 1)
+        self.assertFalse(any("tr-cams" in x for x in self.f.codes))       # unter Windows gibt es die Wahl nicht
+        self.c["bild"] = 'Bühne "A"'
+        self.schritte(2)                                                  # die Seite hat noch keine Knoepfe
+        self.assertIn('const will = "B\\u00fchne \\"A\\"", nur = true', self.f.codes[-1])
+        for antwort[0] in (True, "kaputt", None):                         # aelterer Browserteil oder Unsinn
+            self.schritte(3)
+        self.assertEqual(gemeldet, [("start", "", []), ("laeuft", "Saal", [])])
+        antwort[0] = '["Bühne", "Kanzel"]'
+        self.schritte(4, 4.5)
+        self.assertEqual(gemeldet[2:], [("laeuft", "Saal", ["Bühne", "Kanzel"])])       # nur einmal
+        self.c.update(profil=2, pin="4712", bedienen=True)
+        antwort[0] = ""
+        self.schritte(5, 6)
+        self.assertEqual((gemeldet[-1], self.a.bilder), (("laeuft", "Große Aula", []), []))   # nicht die Kameras des alten Raums
+        self.assertIn("nur = false", self.f.codes[-1])
+
     def test_texte_vollstaendig(self):
         self.assertEqual(ansicht.DE.keys(), ansicht.EN.keys())
 
@@ -278,9 +300,17 @@ class Speichern(unittest.TestCase):
         self.assertEqual(konfig.pin(1), "")
 
     def test_wahl(self):
-        self.assertEqual(konfig.ansicht(), {"an": False, "schirm": None, "bedienen": False})
+        self.assertEqual(konfig.ansicht(), {"an": False, "schirm": None, "bedienen": False, "bild": {}})
         konfig.ansicht_setzen(an=True, schirm=1)
-        self.assertEqual(konfig.ansicht(), {"an": True, "schirm": 1, "bedienen": False})
+        self.assertEqual(konfig.ansicht(), {"an": True, "schirm": 1, "bedienen": False, "bild": {}})
+
+    def test_bild_je_profil(self):
+        konfig.ansicht_setzen(bild={"1": "Bühne"})
+        konfig.ansicht_setzen(bedienen=True)
+        self.assertEqual((konfig.bild(1), konfig.bild(2)), ("Bühne", ""))
+        for kaputt in ([], "x", {"1": 5}, None):
+            konfig._schreiben("ansicht.json", {"bild": kaputt})
+            self.assertEqual(konfig.bild(1), "")
 
 
 if __name__ == "__main__":

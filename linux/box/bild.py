@@ -1,5 +1,5 @@
 """Vollbild-Browser fuer die Raum-Ansicht am HDMI-Anschluss. Laeuft in cage, gesteuert vom Programm (pult/ansicht.py) ueber stdin und stdout:
-je Zeile {"tu": "seite" | "html" | "js", "wert": ...}; nur auf "js" folgt eine Zeile {"wert": true | false} oder {"fehler": "..."}"""
+je Zeile {"tu": "seite" | "html" | "js", "wert": ...}; nur auf "js" folgt eine Zeile {"wert": true | false | Text} oder {"fehler": "..."}"""
 import json
 import sys
 import threading
@@ -31,7 +31,8 @@ def antwort(**d):
 
 def fertig(s, ergebnis):
     try:
-        antwort(wert=s.evaluate_javascript_finish(ergebnis).to_boolean())
+        wert = s.evaluate_javascript_finish(ergebnis)
+        antwort(wert=wert.to_string() if wert.is_string() else wert.to_boolean())
     except GLib.Error as exc:
         antwort(fehler=exc.message)
 

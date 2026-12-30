@@ -267,7 +267,7 @@ class BoxTest(unittest.TestCase):
         rufe, da = [], mock.patch.object(box, "schirm_da", return_value=True)
         with da as schirm_da, mock.patch.object(box, "ausfuehren", side_effect=lambda *a, **k: rufe.append(a) or (0, "")), \
                 mock.patch.object(ansicht, "STAND", os.path.join(self.d, "schirm.json")):
-            self.assertEqual(self.api("stand")["schirm"], {"an": False, "bedienen": False, "hat_pin": False, "zustand": "", "raum": ""})
+            self.assertEqual(self.api("stand")["schirm"], {"an": False, "bedienen": False, "hat_pin": False, "zustand": "", "raum": "", "bild": "", "bilder": []})
             self.assertEqual(self.api("schirm", {"an": True}), {"fehler": "pin_fehlt"})
             self.assertEqual(self.api("schirm", {"an": True, "pin": "12"}), {"fehler": "pin"})
             self.assertEqual((rufe, konfig.ansicht()["an"]), ([], False))
@@ -276,12 +276,20 @@ class BoxTest(unittest.TestCase):
             rufe.clear()
             self.assertEqual(self.api("stand")["schirm"]["zustand"], "start")
             with open(ansicht.STAND, "w", encoding="utf-8") as f:
-                json.dump({"zustand": "laeuft", "raum": "Saal"}, f)
+                json.dump({"zustand": "laeuft", "raum": "Saal", "bilder": ["Bühne", "Kanzel"]}, f)
             r, roh = self.http("POST", "/api/stand", {})
             self.assertNotIn(b"4711", roh)                                          # die PIN geht nie an die Seite
-            self.assertEqual(json.loads(roh)["schirm"], {"an": True, "bedienen": False, "hat_pin": True, "zustand": "laeuft", "raum": "Saal"})
+            self.assertEqual(json.loads(roh)["schirm"], {"an": True, "bedienen": False, "hat_pin": True, "zustand": "laeuft", "raum": "Saal", "bild": "", "bilder": ["Bühne", "Kanzel"]})
             self.assertEqual(self.api("schirm", {"bedienen": True}), {"ok": True})
-            self.assertEqual((rufe, konfig.ansicht()), ([], {"an": True, "schirm": None, "bedienen": True}))
+            self.assertEqual((rufe, konfig.ansicht()), ([], {"an": True, "schirm": None, "bedienen": True, "bild": {}}))
+            self.assertEqual(self.api("schirm", {"bild": "Kanzel"}), {"ok": True})
+            self.api("schirm", {"bild": 5})
+            self.assertEqual((rufe, self.api("stand")["schirm"]["bild"], konfig.ansicht()["bedienen"]), ([], "Kanzel", True))       # laeuft weiter, nichts startet neu
+            self.api("profil", {"profil": 2})
+            self.assertEqual(self.api("stand")["schirm"]["bild"], "")                    # anderer Raum, andere Kameras
+            self.api("profil", {"profil": 1})
+            self.assertEqual(self.api("stand")["schirm"]["bild"], "Kanzel")
+            rufe.clear()
             self.api("schirm", {"an": False})
             self.assertEqual(rufe.pop(), ("systemctl", "disable", "--now", "digihub-schirm"))
             schirm_da.return_value = False                                          # aelteres Image: Pakete nachladen

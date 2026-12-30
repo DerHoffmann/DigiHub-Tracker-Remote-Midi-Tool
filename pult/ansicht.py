@@ -32,6 +32,13 @@ WAECHTER = """(() => { const nur = %s; window.__dhUhr = %d;
   s.textContent = "#tb-x,#tb-full{display:none!important}" + (nur ? "*{pointer-events:none!important;cursor:none!important}" : ""); }
   return !!window.__dhEnde; })()"""
 
+# Waehlt das Bild ueber die Knoepfe der Tablet-Seite, das schaltet nichts live. Wo man dort selbst umschalten darf, gilt die Wahl nur, bis jemand drueckt.
+# Antwort: alle Kameras mit Bild als JSON, "" solange die Seite keine Knoepfe hat
+BILDWAHL = """(() => { const will = %s, nur = %s, alle = [...document.querySelectorAll("#tr-cams button[data-cam]")]; if (!alle.length) return "";
+  const ziel = alle.find(b => b.dataset.cam === will) || alle.find(b => !b.dataset.cam);
+  if (ziel && !ziel.classList.contains("on") && (nur || window.__dhBild !== will)) ziel.click();
+  window.__dhBild = will; return JSON.stringify(alle.map(b => b.dataset.cam).filter(Boolean)); })()"""
+
 DE = {"start": ("Verbinde …", ""), "leer": ("Noch nicht eingerichtet", "Bitte zuerst im Remote Midi Tool die Verbindung zum Tracker eintragen."),
       "schluessel": ("Schlüssel unbekannt", "Der Tracker kennt den Schlüssel dieses Pults nicht. Bitte im Tracker unter Remote MIDI die Zugangsdaten neu holen und im Remote Midi Tool eintragen."),
       "pult_gesperrt": ("Pult gesperrt", "Dieses Pult wurde im Tracker gesperrt. Nach dem Freigeben geht es innerhalb einer Minute von selbst weiter."),
@@ -137,12 +144,13 @@ def adresse(ip, port, sitzung, raum):
 
 class Ansicht:
     """Haelt die Ansicht am Laufen. laden() -> {"profil", "ip", "port", "pin", "bedienen", "deutsch"}, dazu "abgelehnt": Hinweis von abgelehnt()
+    und "bild": Kamera fuer den Bildschirm, "" = automatisch; ohne "bild" bleibt die Wahl der Seite
     fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen."""
 
-    def __init__(self, fenster, laden, zu=None, einrichten=None, melden=lambda zustand, raum: None):
+    def __init__(self, fenster, laden, zu=None, einrichten=None, melden=lambda zustand, raum, bilder: None):
         """zu: bei Escape, None = laesst sich dort nicht schliessen. einrichten() -> Adressen der Seite zum Einrichten (Raspberry Pi)"""
         self.fenster, self.laden, self.zu, self.einrichten, self.melden = fenster, laden, zu, einrichten, melden
-        self.zustand, self.raum = "start", ""
+        self.zustand, self.raum, self.bilder = "start", "", []
         self.ende = threading.Event()
         self._gezeigt = self._zugang = self._sitzung = None
         self._naechste = self._pruefen = 0.0
@@ -169,7 +177,7 @@ class Ansicht:
         if self._gezeigt != (zustand, deutsch, wo):           # auch wenn sich nur die IP-Adresse aendert
             self.fenster.html(hinweis(zustand, deutsch, wo))
             self._gezeigt = (zustand, deutsch, wo)
-            self.melden(zustand, "")
+            self.melden(zustand, "", [])
 
     def schritt(self, jetzt=None):
         """Einmal je Sekunde. -> True, wenn jemand die Ansicht mit Escape geschlossen hat"""
@@ -191,6 +199,8 @@ class Ansicht:
                     return True
             except (OSError, RuntimeError):                   # Seite laedt gerade
                 pass
+            if self._sitzung and "bild" in c:
+                self._bild_waehlen(c["bild"], not c["bedienen"])
         if abgelehnt:                                         # self.zustand bleibt, sonst ginge danach eine falsche PIN noch einmal hinaus
             self._zeigen(abgelehnt, c["deutsch"])
         elif self._sitzung:
@@ -202,6 +212,15 @@ class Ansicht:
         elif self.zustand != "laeuft":
             self._setzen(self.zustand, c["deutsch"])          # Sprache kann gewechselt haben
         return False
+
+    def _bild_waehlen(self, bild, nur):
+        try:
+            bilder = json.loads(self.fenster.js(BILDWAHL % (json.dumps(bild), "true" if nur else "false")))
+        except (OSError, RuntimeError, TypeError, ValueError):    # Seite laedt gerade oder hat keine Auswahl
+            return
+        if isinstance(bilder, list) and bilder != self.bilder:
+            self.bilder = bilder
+            self.melden("laeuft", self.raum, bilder)
 
     def _versuch(self, c, jetzt):
         ip, port, pin = c["ip"], c["port"], c["pin"]
@@ -217,10 +236,10 @@ class Ansicht:
         if zustand != "laeuft":
             return self._setzen(zustand, c["deutsch"])
         logging.info("Room view: signed in to room %s", raum)
-        self._sitzung, self.raum, self.zustand = (ip, web, sitzung), raum, "laeuft"
+        self._sitzung, self.raum, self.zustand, self.bilder = (ip, web, sitzung), raum, "laeuft", []
         self._pruefen, self._ausfall, self._gezeigt = jetzt, 0, ("laeuft", raum)
         self.fenster.seite(adresse(ip, web, sitzung, raum))
-        self.melden("laeuft", raum)
+        self.melden("laeuft", raum, [])
 
     def _noch_da(self, deutsch):
         """Die Sitzung endet nach 8 Stunden und bei jedem Neustart des Trackers: dann neu anmelden, die PIN hat ja schon gestimmt"""
@@ -318,11 +337,11 @@ def am_hdmi(befehl=("/usr/bin/python3", BILD)):
         c = konfig.laden()
         if konfig.deutsch_ohne_fenster() != deutsch:          # der Browser nimmt die Sprache nur beim Start an, systemd startet neu
             a.ende.set()
-        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": konfig.ansicht()["bedienen"], "deutsch": deutsch, "abgelehnt": abgelehnt(pult_stand())}
+        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": konfig.ansicht()["bedienen"], "bild": konfig.bild(c["profil"]), "deutsch": deutsch, "abgelehnt": abgelehnt(pult_stand())}
 
-    def melden(zustand, raum):
+    def melden(zustand, raum, bilder):
         with open(STAND + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"zustand": zustand, "raum": raum}, f)
+            json.dump({"zustand": zustand, "raum": raum, "bilder": bilder}, f)
         os.replace(STAND + ".tmp", STAND)
 
     deutsch = konfig.deutsch_ohne_fenster()

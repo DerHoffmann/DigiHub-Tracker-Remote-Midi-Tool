@@ -113,6 +113,12 @@ pruefe "Raum-Ansicht einschalten" hat schirm ok '{"an": true, "pin": "4711"}'
 pruefe "Raum-Ansicht laeuft und fragt den Tracker" bis 40 hat stand '"zustand": "web_aus"' || { api stand; im journalctl --no-pager -b -u digihub-schirm | tail -40; }
 pruefe "Raum-Ansicht ausschalten" hat schirm ok '{"an": false}'
 pruefe "Raum-Ansicht ist aus" sh -c '! systemctl -q -M probe is-active digihub-schirm'
+# the browser hands texts back to the program (list of the cameras for the setup page), not only yes and no
+printf '#!/bin/sh\n(echo "{\\"tu\\": \\"html\\", \\"wert\\": \\"<p>x</p>\\"}"; sleep 8; echo "{\\"tu\\": \\"js\\", \\"wert\\": \\"JSON.stringify([1, 2])\\"}"; echo "{\\"tu\\": \\"js\\", \\"wert\\": \\"1 > 2\\"}"; sleep 4) | python3 /usr/local/lib/digihub-box/bild.py de\n' > "$R/root/text.sh"
+chmod +x "$R/root/text.sh"
+texte() { im mkdir -p -m 700 /run/text; im timeout 60 env XDG_RUNTIME_DIR=/run/text WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 LIBGL_ALWAYS_SOFTWARE=1 cage -s -- /root/text.sh | tee "$W/text"; grep -qF '{"wert": "[1,2]"}' "$W/text" && grep -qF '{"wert": false}' "$W/text"; }
+pruefe "Browser gibt Texte zurueck" texte
+rm -f "$R/root/text.sh"
 pruefe "Hotspot ausschalten" hat fertig ok
 sleep 6
 pruefe "Hotspot ist aus" hotspot_aus

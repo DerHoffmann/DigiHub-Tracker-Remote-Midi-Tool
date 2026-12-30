@@ -136,14 +136,20 @@ def pin_speichern(neu, profil=None):
 
 
 def ansicht():
-    """Raum-Ansicht: {"an", "schirm": Nummer des Bildschirms ab 0, "bedienen": darf man dort auch schalten}"""
+    """Raum-Ansicht: {"an", "schirm": Nummer des Bildschirms ab 0, "bedienen": darf man dort auch schalten, "bild": {Profil: Kamera, die der Bildschirm zeigt}}"""
     d = _lesen("ansicht.json")
-    schirm = d.get("schirm")
-    return {"an": d.get("an") is True, "schirm": schirm if type(schirm) is int and schirm >= 0 else None, "bedienen": d.get("bedienen") is True}
+    schirm, bild = d.get("schirm"), d.get("bild")
+    return {"an": d.get("an") is True, "schirm": schirm if type(schirm) is int and schirm >= 0 else None, "bedienen": d.get("bedienen") is True,
+            "bild": {n: k for n, k in bild.items() if isinstance(k, str) and k} if isinstance(bild, dict) else {}}
 
 
 def ansicht_setzen(**neu):
     _schreiben("ansicht.json", {**ansicht(), **neu})
+
+
+def bild(profil):
+    """Welche Kamera der Bildschirm in diesem Profil zeigt. "" = automatisch"""
+    return ansicht()["bild"].get(str(profil), "")
 
 
 def laden(profil=None):

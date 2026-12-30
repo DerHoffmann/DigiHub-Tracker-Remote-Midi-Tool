@@ -475,13 +475,13 @@ class Box:
 
     def schirm_stand(self):
         a = konfig.ansicht()
-        d = {"an": a["an"], "bedienen": a["bedienen"], "hat_pin": bool(konfig.pin()), "zustand": "", "raum": ""}
+        d = {"an": a["an"], "bedienen": a["bedienen"], "hat_pin": bool(konfig.pin()), "zustand": "", "raum": "", "bild": konfig.bild(konfig.laden()["profil"]), "bilder": []}
         if not a["an"]:
             return d
         if not schirm_da():
             return {**d, "zustand": "einbau" if aktiv(SCHIRM_EINBAU) else "einbau_fehlt"}
         s = stand_lesen(ansicht.STAND)
-        return {**d, "zustand": str(s.get("zustand") or "start"), "raum": str(s.get("raum") or "")}
+        return {**d, "zustand": str(s.get("zustand") or "start"), "raum": str(s.get("raum") or ""), "bilder": [str(b) for b in s.get("bilder") or []]}
 
     def schirm(self, d):
         """Raum-Ansicht am HDMI-Anschluss. Was fehlt, bleibt, wie es ist"""
@@ -494,6 +494,8 @@ class Box:
         if an and not konfig.pin():
             raise Fehler("pin_fehlt")
         neu = {"an": an, **({"bedienen": d["bedienen"] is True} if "bedienen" in d else {})}
+        if isinstance(d.get("bild"), str) and len(d["bild"]) <= 200:
+            neu["bild"] = {**konfig.ansicht()["bild"], str(konfig.laden()["profil"]): d["bild"]}
         einrichten.ansicht_setzen(**neu)
         if "an" not in d:
             return
