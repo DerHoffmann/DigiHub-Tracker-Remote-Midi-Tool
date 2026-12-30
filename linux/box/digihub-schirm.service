@@ -23,6 +23,8 @@ RuntimeDirectory=digihub-schirm
 Environment=HOME=/run/digihub-schirm
 Environment=DIGIHUB_PULT_ORDNER=/var/lib/digihub-pult
 Environment=PYTHONUNBUFFERED=1
+# start without mouse, keyboard or touch too, otherwise cage quits at once. Devices plugged in later still work
+Environment=WLR_LIBINPUT_NO_DEVICES=1
 ExecStartPre=+/usr/bin/chvt 7
 ExecStart=/usr/bin/cage -s -- /opt/digihub-pult/digihub-pult --screen
 ExecStopPost=+-/usr/bin/chvt 1

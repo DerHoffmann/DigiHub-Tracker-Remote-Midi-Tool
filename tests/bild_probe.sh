@@ -104,8 +104,11 @@ aus_ab_werk() { [ "$(im systemctl is-enabled digihub-schirm)" = disabled ]; }
 pruefe "Raum-Ansicht ab Werk aus" aus_ab_werk
 pruefe "Raum-Ansicht nur mit PIN" hat schirm pin_fehlt '{"an": true}'
 mkdir -p "$R/etc/systemd/system/digihub-schirm.service.d"
-printf '[Unit]\nConditionPathExists=\n[Service]\nPAMName=\nTTYPath=\nStandardInput=null\nUtmpIdentifier=\nExecStartPre=\nExecStopPost=\nEnvironment=XDG_RUNTIME_DIR=/run/digihub-schirm WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 LIBGL_ALWAYS_SOFTWARE=1\n' > "$R/etc/systemd/system/digihub-schirm.service.d/probe.conf"
+printf '[Unit]\nConditionPathExists=\n[Service]\nPAMName=\nTTYPath=\nStandardInput=null\nUtmpIdentifier=\nExecStartPre=\nExecStopPost=\nEnvironment=XDG_RUNTIME_DIR=/run/digihub-schirm WLR_BACKENDS=headless WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1\n' > "$R/etc/systemd/system/digihub-schirm.service.d/probe.conf"
 im systemctl daemon-reload
+# the container cannot show this fault itself (no real screen), so check the setting as systemd sees it
+ohne_maus() { im systemctl show -p Environment digihub-schirm | grep -qw WLR_LIBINPUT_NO_DEVICES=1; }
+pruefe "Raum-Ansicht startet auch ohne Maus und Tastatur" ohne_maus
 pruefe "Raum-Ansicht einschalten" hat schirm ok '{"an": true, "pin": "4711"}'
 pruefe "Raum-Ansicht laeuft und fragt den Tracker" bis 40 hat stand '"zustand": "web_aus"' || { api stand; im journalctl --no-pager -b -u digihub-schirm | tail -40; }
 pruefe "Raum-Ansicht ausschalten" hat schirm ok '{"an": false}'
