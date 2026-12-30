@@ -82,7 +82,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.only_pi && '[{"name": "raspberry-pi", "runner": "ubuntu-24.04-arm", "packages": "dist-linux/*_aarch64.tar.gz"}]' || '[{"name": "linux-pc", "runner": "ubuntu-24.04", "packages": "dist-linux/*"}, {"name": "raspberry-pi", "runner": "ubuntu-24.04-arm", "packages": "dist-linux/*_aarch64.tar.gz"}]') }}
+        include: >-
+          ${{ fromJSON(inputs.only_pi && '[{"name": "raspberry-pi", "runner": "ubuntu-24.04-arm", "packages": "dist-linux/*_aarch64.tar.gz"}]' || '[{"name": "linux-pc", "runner": "ubuntu-24.04", "packages": "dist-linux/*"}, {"name": "raspberry-pi", "runner": "ubuntu-24.04-arm", "packages": "dist-linux/*_aarch64.tar.gz"}]') }}
     runs-on: ${{ matrix.runner }}
     container: debian:12        # older system, so the program also runs on newer ones
     timeout-minutes: 20
