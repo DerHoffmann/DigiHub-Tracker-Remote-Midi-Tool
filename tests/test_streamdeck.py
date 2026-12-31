@@ -80,20 +80,47 @@ class Zeichnen(unittest.TestCase):
         for art, px in ((StreamDeckMini, 80), (StreamDeckOriginalV2, 72)):
             g = art(FakeUsb(art is StreamDeckMini))
             bild = streamdeck.kachel("Oben links", "x", "blue", "hell", px)
-            self.assertEqual(streamdeck._fuers_geraet(("Oben links", "x", "blue", "hell"), px, g.KEY_IMAGE_FORMAT, g.KEY_FLIP, g.KEY_ROTATION), bytes(PILHelper.to_native_key_format(g, bild)))
+            self.assertEqual(streamdeck._fuers_geraet(("Oben links", "x", "blue", "hell", 0), px, g.KEY_IMAGE_FORMAT, g.KEY_FLIP, g.KEY_ROTATION), bytes(PILHelper.to_native_key_format(g, bild)))
 
     def test_texte_passen_immer(self):
         lang = ["Start", "Rednerpult rechts außen", "Donaudampfschifffahrtsgesellschaft", "ÄÖÜß éçñ", "W" * 60, "a b c d e f g h i j k l m n o p", " ", "Szene: " * 20]
         for px in (72, 80, 96):
-            for t in lang:
+            for t, zeichen in [(t, c) for t in lang for c in (0, streamdeck.SYMBOLE["hold"][1])]:
                 for z in ("", "gehalten", "Mikrofon ausgefallen · Kamera 1 nicht erreichbar"):
-                    b = streamdeck.kachel(t, z, "blue", "schwach", px)
+                    b = streamdeck.kachel(t, z, "blue", "schwach", px, zeichen)
                     rand = [b.getpixel((x, y)) for x in (4, px - 5) for y in range(12, px - 12)] + [b.getpixel((x, y)) for y in (4, px - 5) for x in range(12, px - 12)]
                     self.assertEqual(len(set(rand)), 1, (px, t, z))          # nichts ragt bis an den Rand
 
     def test_umlaute_sind_in_der_schrift(self):
         f = streamdeck._schrift(20)
         self.assertEqual([c for c in "ÄÖÜäöüßéèçñ…·–€✔" if bytes(f.getmask(c)) == bytes(f.getmask("\u0378"))], [])
+
+    def test_symbole_sind_in_der_schrift(self):
+        f = streamdeck._schrift(24, "elgato-icons.ttf")
+        fehlt = bytes(f.getmask("\u0378"))
+        self.assertEqual([k for k, paar in streamdeck.SYMBOLE.items() for c in paar if f.getmask(chr(c)).getbbox() is None or bytes(f.getmask(chr(c))) == fehlt], [])
+
+    def test_symbol_nach_der_aufgabe(self):
+        for fn, titel, soll in (("start", "Start", "start"), ("stop", "Stopp", "stop"), ("stop", "Record", "rec"), ("stop", "Standby", "standby"), ("vmix", "Overlay 3", "overlay"), ("vmix", "Bus A stumm", "sound"),
+                                ("vmix", "Preview", "preview"), ("vmix", "Eigener Name", "vmix"), ("stop", "Eigener Name", ""), ("gibt es noch nicht", "x", ""), ("", "Keine Verbindung", "")):
+            self.assertEqual(streamdeck.symbol(fn, titel), soll, titel)
+        d = object.__new__(streamdeck.Deck)
+        def zeigt(fn, titel, art):
+            d._tafel, d._lampen = {"texte": {0: (titel, "", "red", fn)}}, {0: ("red", art)}
+            return [d._soll(0, hell)[4] for hell in (True, False)]
+        s = streamdeck.SYMBOLE
+        self.assertEqual(zeigt("hold", "Bühne", "schwach"), [s["hold"][0]] * 2)
+        self.assertEqual(zeigt("hold", "Bühne", "hell"), [s["hold"][1]] * 2)                 # aktiv, aber nicht gehalten
+        self.assertEqual(zeigt("hold", "Bühne", "blinkt"), [s["held"][1]] * 2)               # Schloss flackert beim Blinken nicht
+        self.assertEqual([zeigt("vmix", "Stumm", a)[0] for a in ("schwach", "hell")], [s["mute"][0], s["muted"][1]])
+
+    def test_symbol_nimmt_dem_text_keinen_platz(self):
+        z = streamdeck.SYMBOLE["fault"][1]
+        lang = "Mikrofon ausgefallen · Kamera 1 nicht erreichbar"
+        for px in (72, 80, 96):
+            self.assertEqual(streamdeck.kachel("Fehler", lang, "red", "hell", px, z).tobytes(), streamdeck.kachel("Fehler", lang, "red", "hell", px).tobytes())
+            for t, u in (("Präsentation", "Szene"), ("Auto Tracking", "PTZ 1 · an"), ("Rednerpult", "gehalten")):
+                self.assertNotEqual(streamdeck.kachel(t, u, "red", "hell", px, z).tobytes(), streamdeck.kachel(t, u, "red", "hell", px).tobytes(), (t, px))
 
 
 class Ablauf(unittest.TestCase):
@@ -126,7 +153,12 @@ class Ablauf(unittest.TestCase):
         return n // 8 * (3 if self.mini else 5) + n % 8
 
     def zeigt(self, n, *was, zeit=6):
-        ziel, k = streamdeck.kachel(*was, self.px), self.taste(n)
+        titel, _, _, art = was
+        name = streamdeck.symbol(self.t.keys.get(str(n), {}).get("fn", ""), titel)
+        if name == "hold" and self.t.lampen[n] == "h":
+            name = "held"
+        zeichen = streamdeck.SYMBOLE[name][art == "hell" or self.t.lampen[n] == "h"] if name else 0
+        ziel, k = streamdeck.kachel(*was, self.px, zeichen), self.taste(n)
         return bis(lambda: k in self.u.bilder and gleich(self.u.sicht(k), ziel), zeit)
 
     def druck(self, n, an):
@@ -168,7 +200,7 @@ class Ablauf(unittest.TestCase):
     def test_ohne_verbindung_animation_und_text(self):
         self.t.status, mitte = 503, 1 if self.mini else 10
         self.assertTrue(bis(lambda: self.p.zustand == kern.GETRENNT))
-        self.assertEqual(self.p.tafel()["texte"], {mitte: ("Keine Verbindung", "", "white")})
+        self.assertEqual(self.p.tafel()["texte"], {mitte: ("Keine Verbindung", "", "white", "")})
         time.sleep(0.3)                                           # der alte Stand muss erst weg sein
         arten, ende = set(), time.time() + 5
         while time.time() < ende:

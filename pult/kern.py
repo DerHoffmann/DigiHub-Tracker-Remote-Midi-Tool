@@ -551,16 +551,16 @@ class Pult:
         felder, jetzt = self.midi.felder, time.monotonic()
         if self.zustand != VERBUNDEN:
             mitte = felder[(len(felder) - 1) // 2] if len(felder) % 2 else 1          # gerade Zahl: oben in der Mitte
-            return {"prozent": self.hell, "texte": {mitte: (ZUSTAND_TEXT[self.zustand][not self.deutsch], "", "white")}}
+            return {"prozent": self.hell, "texte": {mitte: (ZUSTAND_TEXT[self.zustand][not self.deutsch], "", "white", "")}}
         texte, out = self.screen.get("keys"), {}
         for n in felder:
             e = self.keys.get(str(n))
             if e:
                 t = texte.get(str(n)) if isinstance(texte, dict) else None
                 titel, _, zeile = (t if isinstance(t, str) and t else str(e.get("fn") or "")).partition(": ")
-                out[n] = titel, zeile, str(e.get("color") or "white")
+                out[n] = titel, zeile, str(e.get("color") or "white"), str(e.get("fn") or "")
         if self.grund[0] and jetzt < self.grund[1] and self.zuletzt and int(self.zuletzt) in out:
-            out[int(self.zuletzt)] = self.grund[0], "", "red"
+            out[int(self.zuletzt)] = self.grund[0], "", "red", ""
         stufe = self.stufe()
         if stufe and any(was[1] == "blinkt" for was in self._bild().values()):          # eine Meldung muss man immer sehen
             stufe = ""

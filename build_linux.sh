@@ -46,7 +46,7 @@ echo "[3/4] Building program..."
 "$WORK/venv/bin/pip" install -q --disable-pip-version-check pyinstaller
 "$WORK/venv/bin/python" -m PyInstaller --noconfirm --clean --onefile --name "$NAME" --paths "$PWD" --specpath "$WORK" --workpath "$WORK/build" \
     --distpath "$WORK/dist" --log-level WARN --collect-submodules midi_pulte --hidden-import rtmidi --add-data "$PWD/pult/box.html:." --add-data "$PWD/pult/jsqr.js:." --add-data "$PWD/pult/jsqr-LICENSE.txt:." \
-    --exclude-module pult.fenster --exclude-module webview --add-data "$PWD/pult/DejaVuSans-Bold.ttf:." --add-data "$PWD/pult/DejaVuSans-LICENSE.txt:." \
+    --exclude-module pult.fenster --exclude-module webview --add-data "$PWD/pult/DejaVuSans-Bold.ttf:." --add-data "$PWD/pult/DejaVuSans-LICENSE.txt:." --add-data "$PWD/pult/elgato-icons.ttf:." --add-data "$PWD/pult/elgato-icons-LICENSE.txt:." \
     --add-data "$(echo "$WORK"/deck/streamdeck-*.dist-info/licenses/LICENSE):streamdeck" --exclude-module pystray digihub_pult.py
 "$WORK/dist/$NAME" --version
 
@@ -64,7 +64,7 @@ cp "$WORK/dist/$NAME" "$WORK/$ARCH/"
 chmod 755 "$WORK/$ARCH/$NAME"
 paket "$ARCH"
 cp digihub_pult.py "$WORK/source/"
-cp pult/{__init__,ansicht,anzeige,bericht,box,diagnose,einrichten,kern,konfig,midi,schirm,streamdeck,update,warten,web}.py pult/{DejaVuSans-Bold.ttf,DejaVuSans-LICENSE.txt,box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
+cp pult/{__init__,ansicht,anzeige,bericht,box,diagnose,einrichten,kern,konfig,midi,schirm,streamdeck,update,warten,web}.py pult/{DejaVuSans-Bold.ttf,DejaVuSans-LICENSE.txt,elgato-icons.ttf,elgato-icons-LICENSE.txt,box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
 cp -r midi_pulte "$WORK/deck/StreamDeck" "$WORK/source/"
 cp "$WORK"/deck/streamdeck-*.dist-info/licenses/LICENSE "$WORK/source/StreamDeck/"
 (cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.ansicht, pult.box, pult.einrichten, pult.midi, pult.streamdeck, StreamDeck.DeviceManager") || { echo "ERROR: a file is missing in the source package"; exit 1; }

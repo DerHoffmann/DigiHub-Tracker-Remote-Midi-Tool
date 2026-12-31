@@ -10,3 +10,4 @@ linux/box/*.py text eol=lf
 *.ttf binary
 *.rules text eol=lf
 pult/DejaVuSans-LICENSE.txt -text
+pult/elgato-icons-LICENSE.txt -text

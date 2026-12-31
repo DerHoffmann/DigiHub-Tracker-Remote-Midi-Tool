@@ -128,7 +128,7 @@ On Linux the key is stored unencrypted in a file that only the service can read.
 
 ## Elgato Stream Deck
 
-*(1.17)* On the **Raspberry Pi and Linux**, a Stream Deck can be used instead of a MIDI desk, without the Elgato software. The keys show the texts and colours from the tracker, the meaning is the same as in the table below. Without a connection, the waiting ring runs across the keys.
+*(1.17)* On the **Raspberry Pi and Linux**, a Stream Deck can be used instead of a MIDI desk, without the Elgato software. The keys show the texts and colours from the tracker, the meaning is the same as in the table below. Without a connection, the waiting ring runs across the keys. Each key also shows a symbol for its function *(1.17.1)*: outline = available, filled = active, closed lock = zone held. The symbols are from [Elgato Icons](https://github.com/elgatosf/icons) (MIT license).
 
 **Not yet tried on a real Stream Deck.** The Mini and the 15-key model were tested with a virtual USB device, the 32-key model not at all. Please [report](https://github.com/DerHoffmann/DigiHub-Tracker-Remote-Midi-Tool/issues) how it works on yours.
 

@@ -19,6 +19,18 @@ RGB = {"green": (47, 216, 120), "red": (255, 70, 80), "orange": (255, 140, 40), 
 STUFE = {"aus": 0.06, "gedimmt": 0.15, "schwach": 0.3, "mittel": 0.5, "hell": 1.0}
 GRUND = (11, 15, 22)
 TAKT_S, BLINKEN_S = 0.04, 0.5
+# Symbole von Elgato (elgato-icons.ttf, MIT): Umriss = verfuegbar, gefuellt = aktiv. Zeichen in der Schrift: (Umriss, gefuellt)
+SYMBOLE = {"start": (0xeee0, 0xeedc), "stop": (0xef85, 0xef83), "scene": (0xef1e, 0xef1c), "hold": (0xeac8, 0xeac5), "held": (0xec99, 0xec97),
+           "release": (0xec9c, 0xec9b), "fault": (0xf04d, 0xf04a), "warn": (0xee73, 0xee71), "ending": (0xeff6, 0xeff0), "pip": (0xf071, 0xf06e),
+           "autotrack": (0xef2e, 0xef2d), "tracking": (0xeece, 0xeecc), "preset": (0xeacc, 0xeacb), "wake": (0xead1, 0xeac1), "standby": (0xead7, 0xead5),
+           "test": (0xeab6, 0xeab5), "extend": (0xeffa, 0xeff9), "seat": (0xea7e, 0xea7c), "atem": (0xf005, 0xf003), "live": (0xeac0, 0xeabf),
+           "preview": (0xf024, 0xf021), "cut": (0xeb5e, 0xeb5e), "fade": (0xf005, 0xf003), "ftb": (0xee6e, 0xee6c), "overlay": (0xec7a, 0xec79),
+           "mute": (0xee35, 0xee32), "muted": (0xee39, 0xee37), "sound": (0xf036, 0xf030), "silent": (0xf03c, 0xf03a), "play": (0xeee3, 0xeee2),
+           "rec": (0xef05, 0xef04), "stream": (0xefb0, 0xef8b), "script": (0xeb30, 0xeb2e), "vmix": (0xf01f, 0xf01d)}
+# Bei vMix meldet der Tracker nur "vmix" oder, wenn man die Taste halten muss, "stop". Was sie tut, sagt der Titel (deutsch, englisch).
+TITEL = {"Live": "live", "Vorschau": "preview", "Preview": "preview", "Schnitt": "cut", "Cut": "cut", "Blende": "fade", "Fade": "fade", "Schwarz": "ftb", "Black": "ftb",
+         "Overlays aus": "overlay", "Overlays off": "overlay", "Stumm": "mute", "Mute": "mute", "Master stumm": "sound", "Master mute": "sound", "Play": "play",
+         "Aufnahme": "rec", "Record": "rec", "Stream": "stream", "Skript": "script", "Script": "script", "Standby": "standby", "Stopp": "stop", "Stop": "stop"}
 
 
 class Usb:
@@ -115,12 +127,20 @@ def suchen():
 
 # ---------------------------------------------------------------- Zeichnen
 
+def symbol(fn, titel):
+    """Name des Symbols einer Taste oder "" """
+    if fn in ("vmix", "stop"):
+        art = "overlay" if titel.startswith("Overlay ") else "sound" if titel.startswith("Bus ") else TITEL.get(titel, "")
+        return art or ("vmix" if fn == "vmix" else "")
+    return fn if fn in SYMBOLE else ""
+
+
 @functools.lru_cache
-def _schrift(groesse):
+def _schrift(groesse, datei="DejaVuSans-Bold.ttf"):
     import sys
     from PIL import ImageFont
     ordner = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
-    return ImageFont.truetype(os.path.join(ordner, "DejaVuSans-Bold.ttf"), groesse)
+    return ImageFont.truetype(os.path.join(ordner, datei), groesse)
 
 
 def _umbrechen(text, schrift, breite, hoechstens, zwingen):
@@ -148,8 +168,8 @@ def _umbrechen(text, schrift, breite, hoechstens, zwingen):
 
 
 @functools.lru_cache(maxsize=512)
-def kachel(titel, zeile, farbe, art, px):
-    """Bild einer Taste. Ohne Text und Licht bleibt sie leer."""
+def kachel(titel, zeile, farbe, art, px, zeichen=0):
+    """Bild einer Taste. Ohne Text und Licht bleibt sie leer. zeichen: Symbol ueber dem Text, wenn der Text dann noch ganz passt"""
     from PIL import Image, ImageDraw
     bild = Image.new("RGB", (px, px), GRUND)
     if art == "aus" and not titel:
@@ -159,28 +179,46 @@ def kachel(titel, zeile, farbe, art, px):
     z.rounded_rectangle((2, 2, px - 3, px - 3), px // 9, misch(STUFE[art]), misch(0.35 if art == "aus" else 1), 2)
     hell = art == "hell" and (rgb[0] * 3 + rgb[1] * 6 + rgb[2]) / 10 > 120
     tinte, breite, klein = GRUND if hell else (160, 170, 182) if art == "aus" else (255, 255, 255), px - 14, _schrift(round(px * 0.135))
-    unten = _umbrechen(zeile, klein, breite, 3 if len(titel) < 12 else 2, True) if zeile else []
-    platz, h2 = 2 if zeile else 4, round(klein.size * 1.2)
-    hoch = lambda g, anzahl: anzahl * round(g * 1.16) + len(unten) * h2 + 3 * bool(unten)
+    h2, sh = round(klein.size * 1.2), 0
+    hoch = lambda g, anzahl: sh + anzahl * round(g * 1.16) + len(unten) * h2 + 3 * bool(unten)
     # erst kleiner, dann schmaler: so bleiben Woerter wie "Rednerpult" ganz
-    for eng, g in [(1, g) for g in range(round(px * 0.23), round(px * 0.16), -1)] + [(1.35, g) for g in range(round(px * 0.19), round(px * 0.135), -1)]:
-        gross = _schrift(g)
-        oben = _umbrechen(titel, gross, breite * eng, platz, False)
-        if oben is not None and hoch(g, len(oben)) <= px - 12:
+    stufen = lambda gross: [(1, g) for g in range(round(px * gross), round(px * 0.16), -1)] + [(1.35, g) for g in range(round(px * 0.19), round(px * 0.135), -1)] + [(1.6, round(px * 0.15))]
+    oben = None
+    for gr, zeilen in ((0.36, 1), (0.27, 1), (0.27, 2)) if zeichen else ():
+        sh, unten = round(px * gr), _umbrechen(zeile, klein, breite, zeilen, False) if zeile else []
+        for eng, g in stufen(0.19) if unten is not None else ():
+            gross = _schrift(g)
+            oben = _umbrechen(titel, gross, breite * eng, 2, False)
+            if oben is not None and hoch(g, len(oben)) <= px * 0.88:
+                break
+            oben = None
+        if oben is not None:
             break
-    else:
-        oben = _umbrechen(titel, gross, breite * eng, platz, True)
-        while unten and hoch(gross.size, len(oben)) > px - 12:
-            unten.pop()
+    if oben is None:                                # ohne Symbol: der Text ist wichtiger
+        sh, unten, platz = 0, _umbrechen(zeile, klein, breite, 3 if len(titel) < 12 else 2, True) if zeile else [], 2 if zeile else 4
+        for eng, g in stufen(0.23):
+            gross = _schrift(g)
+            oben = _umbrechen(titel, gross, breite * eng, platz, False)
+            if oben is not None and hoch(g, len(oben)) <= px - 12:
+                break
+        else:
+            oben = _umbrechen(titel, gross, breite * eng, platz, True)
+            while unten and hoch(gross.size, len(oben)) > px - 12:
+                unten.pop()
     h1 = round(gross.size * 1.16)
     y = (px - hoch(gross.size, len(oben))) / 2
+    if sh:
+        bild_schrift, c = _schrift(sh, "elgato-icons.ttf"), chr(zeichen)
+        x0, y0, x1, y1 = bild_schrift.getbbox(c)
+        z.text((round((px - x0 - x1) / 2), round(y + (sh - 2 - y0 - y1) / 2)), c, tinte, bild_schrift)
+        y += sh
     for t in oben:
         if eng == 1:
             z.text((px / 2, y + h1 / 2), t, tinte, gross, "mm")
         else:
-            maske = Image.new("L", (round(px * eng), h1))
-            ImageDraw.Draw(maske).text((maske.width / 2, h1 / 2), t, 255, gross, "mm")
-            bild.paste(tinte, (0, round(y)), maske.resize((px, h1), Image.Resampling.LANCZOS))
+            maske = Image.new("L", (round(px * eng), h1 + 6))                  # etwas hoeher: Unterlaengen
+            ImageDraw.Draw(maske).text((maske.width / 2, h1 / 2 + 3), t, 255, gross, "mm")
+            bild.paste(tinte, (0, round(y) - 3), maske.resize((px, h1 + 6), Image.Resampling.LANCZOS))
         y += h1
     for t in unten:
         z.text((px / 2, y + 3 + h2 / 2), t, tinte, klein, "mm")
@@ -191,7 +229,7 @@ def kachel(titel, zeile, farbe, art, px):
 @functools.lru_cache(maxsize=256)
 def _fuers_geraet(was, px, format_, spiegeln, drehen):
     from PIL import Image
-    b = kachel(*was, px)
+    b = kachel(*was[:4], px, *was[4:])
     if drehen:
         b = b.rotate(drehen)
     for an, wie in zip(spiegeln, (Image.Transpose.FLIP_LEFT_RIGHT, Image.Transpose.FLIP_TOP_BOTTOM)):
@@ -244,15 +282,19 @@ class Deck:
         self._lampen[n] = farbe, art                # die Helligkeit gilt hier fuer das ganze Geraet, siehe tafel()
 
     def tafel(self, t):
-        """{"prozent": Helligkeit, "texte": {Taste: (Titel, Zeile darunter, Farbe)}}"""
+        """{"prozent": Helligkeit, "texte": {Taste: (Titel, Zeile darunter, Farbe, Funktion)}}"""
         self._tafel = t
 
     def _soll(self, n, hell):
-        titel, zeile, eigen = self._tafel["texte"].get(n, ("", "", "white"))
+        titel, zeile, eigen, fn = self._tafel["texte"].get(n, ("", "", "white", ""))
         farbe, art = self._lampen.get(n, ("white", "aus"))
+        was, an = symbol(fn, titel), art in ("hell", "blinkt")
+        if an:                                      # Zone gehalten, Ton stumm: anderes Symbol
+            was = {"hold": "held" if art == "blinkt" else was, "mute": "muted", "sound": "silent"}.get(was, was)
+        zeichen = SYMBOLE[was][an] if was else 0
         if art == "blinkt":
             art = "hell" if hell else "schwach"
-        return titel, zeile, eigen if art == "aus" else farbe, art
+        return titel, zeile, eigen if art == "aus" else farbe, art, zeichen
 
     def _zeichnen(self):
         g, gezeigt, prozent = self._g, {}, None
