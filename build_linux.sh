@@ -64,7 +64,7 @@ cp "$WORK/dist/$NAME" "$WORK/$ARCH/"
 chmod 755 "$WORK/$ARCH/$NAME"
 paket "$ARCH"
 cp digihub_pult.py "$WORK/source/"
-cp pult/{__init__,ansicht,anzeige,box,diagnose,einrichten,kern,konfig,midi,schirm,streamdeck,update,warten,web}.py pult/{DejaVuSans-Bold.ttf,DejaVuSans-LICENSE.txt,box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
+cp pult/{__init__,ansicht,anzeige,bericht,box,diagnose,einrichten,kern,konfig,midi,schirm,streamdeck,update,warten,web}.py pult/{DejaVuSans-Bold.ttf,DejaVuSans-LICENSE.txt,box.html,jsqr.js,jsqr-LICENSE.txt} "$WORK/source/pult/"
 cp -r midi_pulte "$WORK/deck/StreamDeck" "$WORK/source/"
 cp "$WORK"/deck/streamdeck-*.dist-info/licenses/LICENSE "$WORK/source/StreamDeck/"
 (cd "$WORK/source" && python3 -B -c "import digihub_pult, pult.ansicht, pult.box, pult.einrichten, pult.midi, pult.streamdeck, StreamDeck.DeviceManager") || { echo "ERROR: a file is missing in the source package"; exit 1; }
