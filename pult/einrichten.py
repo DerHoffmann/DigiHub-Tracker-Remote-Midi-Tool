@@ -161,6 +161,11 @@ def ansicht_setzen(**neu):
     _dem_dienst_geben()                                             # auch die PIN, die liegt in den Einstellungen
 
 
+def debug_setzen(an):
+    konfig.debug_setzen(an)
+    _dem_dienst_geben()
+
+
 def _dem_dienst_geben():
     if hasattr(os, "geteuid") and os.geteuid() == 0:                # der Dienst laeuft nicht als root
         try:

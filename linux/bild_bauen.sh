@@ -60,12 +60,15 @@ sed -i 's/^127\.0\.1\.1.*/127.0.1.1\tdigihub-midi/' "$R/etc/hosts"
 grep -q digihub-midi "$R/etc/hosts" || printf '127.0.1.1\tdigihub-midi\n' >> "$R/etc/hosts"
 if [ -d "$R/etc/cloud/cloud.cfg.d" ]; then printf 'preserve_hostname: true\nmanage_etc_hosts: false\n' > "$R/etc/cloud/cloud.cfg.d/99-digihub.cfg"; fi
 if [ -f "$R/boot/firmware/user-data" ]; then sed -i 's/^hostname:.*/hostname: digihub-midi/' "$R/boot/firmware/user-data"; fi
-# a fixed user for keyboard and screen, so that the first boot does not ask for one. SSH stays off
+# a fixed user for keyboard and screen, so that the first boot does not ask for one. SSH stays off until
+# somebody chooses a password of their own on the setup page (pult/box.py), then this user gets it too
 im usermod -l digihub -d /home/digihub -m -s /bin/bash pi
 im groupmod -n digihub pi
 sed -i 's/^pi:/digihub:/' "$R/etc/subuid" "$R/etc/subgid"
 if [ -f "$R/etc/sudoers.d/010_pi-nopasswd" ]; then sed -i 's/^pi /digihub /' "$R/etc/sudoers.d/010_pi-nopasswd"; fi
 echo digihub:digihub-setup | im chpasswd
+im systemctl disable ssh
+touch "$R/usr/local/lib/digihub-box/ssh"
 im systemctl disable userconfig.service
 im systemctl mask userconfig.service
 im systemctl enable getty@tty1.service

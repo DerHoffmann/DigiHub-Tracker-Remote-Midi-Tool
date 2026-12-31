@@ -38,9 +38,11 @@ button{padding:11px 14px;border-radius:9px;border:1px solid var(--line);backgrou
 <details id="ra"><summary><span data-t="ra"></span><i id="raz"></i></summary><div><p data-t="ra_text"></p>
   <label><span data-t="ra_pin"></span><input id="rap" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></label>
   <label><span data-t="ra_schirm"></span><select id="ras"></select></label>
+  <label><span data-t="ra_skala"></span><select id="rag"></select></label>
   <label class="ja"><input id="rae" type="checkbox"><span data-t="ra_bedienen"></span></label>
   <div id="raf" role="status"></div><button type="button" id="rab"></button></div></details>
 <div class="knoepfe hilfe"><button type="button" id="neu"></button><button type="button" id="usb"></button></div>
+<div class="knoepfe hilfe"><button type="button" id="deb" aria-pressed="false"></button><button type="button" id="ber" data-t="ber"></button></div>
 <button type="button" id="upd"></button>
 <button type="button" id="ende" data-t="ende"></button>
 <div id="endef" role="group" aria-labelledby="endet" hidden><span id="endet" data-t="ende_frage"></span><div class="knoepfe"><button type="button" id="enden" data-t="ende_nein"></button><button type="button" id="endej" data-t="ende_ja"></button></div></div>
@@ -56,7 +58,7 @@ const DE = {u_: "Nach Updates suchen", u_sucht: "Suche …", u_aktuell: "Neueste
   fuss: "Schließen legt das Fenster neben die Uhr.", ende: "Programm beenden", ende_frage: "Programm beenden? Das MIDI-Pult geht dann aus. Der Tracker läuft weiter.", ende_ja: "Beenden", ende_nein: "Abbrechen", raum: "Raum", laeuft: "läuft", steht: "gestoppt", raumweg: "Den Raum gibt es im Tracker nicht mehr.", kein: "Kein MIDI-Pult eingesteckt", belegt: "Das MIDI-Pult ist belegt. Benutzt es ein anderes Programm?",
   spr: "Sprache: automatisch", p1: "Profil 1", p2: "Profil 2", p_leer: "leer", start: "Verbinde …", leer: "Nicht verbunden", leer2: "Dieses Profil ist noch nicht eingerichtet. Zugangsdaten aus dem Tracker importieren oder von Hand eintragen.", verbunden: "Verbunden", getrennt: "Nicht verbunden", getrennt2: "Der Tracker antwortet nicht. Läuft er, und stimmen Adresse und Port?", abgelehnt: "Nicht verbunden", abgelehnt2: "Der Tracker lehnt den Schlüssel ab, oder das Pult ist gesperrt. Neuer Versuch jede Minute oder mit „Verbinden“.",
   e_ip: "Bitte die IP-Adresse des Trackers eintragen, ohne http://", e_port: "Der Port muss eine Zahl von 1 bis 65535 sein.", e_schluessel: "Bitte den Schlüssel eintragen.", e_speichern: "Die Einstellungen konnten nicht gespeichert werden.", e_autostart: "Der Autostart konnte nicht geändert werden.",
-  ra: "Raum auf einem Bildschirm", ra_text: "Zeigt den Raum von diesem Profil im Vollbild, mit Live-Bild und Status. Esc schließt die Ansicht.", ra_pin: "PIN für den Raum-Bediener (im Tracker beim Raum)", ra_schirm: "Bildschirm", ra_selbst: "Automatisch", ra_bedienen: "Bedienen erlauben (für Touchscreens)", ra_an: "Raum anzeigen", ra_aus: "Ansicht schließen",
+  ra: "Raum auf einem Bildschirm", ra_text: "Zeigt den Raum von diesem Profil im Vollbild, mit Live-Bild und Status. Esc schließt die Ansicht.", ra_pin: "PIN für den Raum-Bediener (im Tracker beim Raum)", ra_schirm: "Bildschirm", ra_selbst: "Automatisch", ra_bedienen: "Bedienen erlauben (für Touchscreens)", ra_skala: "Größe der Ansicht", deb: "Debug-Modus: ", deb_an: "Ausführliches Protokoll ist an. Fehler auslösen, dann den Bericht speichern.", deb_aus: "Debug-Modus ist aus.", ber: "Fehlerbericht speichern", ok_ber: "Bericht gespeichert. Schlüssel, PIN und Passwörter stehen nicht darin.", e_bericht: "Der Bericht konnte dort nicht gespeichert werden.", ra_an: "Raum anzeigen", ra_aus: "Ansicht schließen",
   raz_: "aus", raz_laeuft: "läuft", raz_start: "verbinde …", raz_getrennt: "keine Verbindung", raz_leer: "nicht eingerichtet", raz_pin_fehlt: "PIN fehlt", raz_pin_falsch: "PIN stimmt nicht", raz_schluessel: "Schlüssel unbekannt", raz_pult_gesperrt: "Pult gesperrt", raz_pin_rolle: "falsche PIN-Art", raz_gesperrt: "Anmeldung gesperrt", raz_web_aus: "Weboberfläche fehlt",
   raf_pin_falsch: "Der Tracker lehnt die PIN ab. Bitte neu eintragen.", raf_pin_rolle: "Bitte die PIN für den Raum-Bediener nehmen, nicht die für Techniker oder alle Räume.", raf_web_aus: "Bitte im Tracker die Weboberfläche einschalten.", raf_gesperrt: "Im Tracker wurde zu oft eine falsche PIN eingegeben. Es geht gleich von selbst weiter.",
   e_pin: "Die PIN hat 4 bis 12 Ziffern.", e_pin_fehlt: "Bitte zuerst die PIN für den Raum-Bediener eintragen."};
@@ -69,7 +71,7 @@ const EN = {u_: "Check for updates", u_sucht: "Checking …", u_aktuell: "Up to 
   fuss: "Closing moves the window next to the clock.", ende: "Quit program", ende_frage: "Quit the program? The MIDI desk will then stop working. The tracker keeps running.", ende_ja: "Quit", ende_nein: "Cancel", raum: "Room", laeuft: "running", steht: "stopped", raumweg: "The room no longer exists in the tracker.", kein: "No MIDI desk plugged in", belegt: "The MIDI desk is busy. Is another program using it?",
   spr: "Language: automatic", p1: "Profile 1", p2: "Profile 2", p_leer: "empty", start: "Connecting …", leer: "Not connected", leer2: "This profile is not set up yet. Import the access data from the tracker or enter it by hand.", verbunden: "Connected", getrennt: "Not connected", getrennt2: "The tracker does not answer. Is it running, and are address and port correct?", abgelehnt: "Not connected", abgelehnt2: "The tracker rejects the key, or the desk is blocked. Tries again every minute, or press “Connect”.",
   e_ip: "Please enter the tracker's IP address, without http://", e_port: "The port must be a number from 1 to 65535.", e_schluessel: "Please enter the key.", e_speichern: "The settings could not be saved.", e_autostart: "Autostart could not be changed.",
-  ra: "Room on a screen", ra_text: "Shows the room of this profile in full screen, with live picture and status. Esc closes the view.", ra_pin: "PIN of the room operator (set for the room in the tracker)", ra_schirm: "Screen", ra_selbst: "Automatic", ra_bedienen: "Allow operating (for touch screens)", ra_an: "Show room", ra_aus: "Close view",
+  ra: "Room on a screen", ra_text: "Shows the room of this profile in full screen, with live picture and status. Esc closes the view.", ra_pin: "PIN of the room operator (set for the room in the tracker)", ra_schirm: "Screen", ra_selbst: "Automatic", ra_bedienen: "Allow operating (for touch screens)", ra_skala: "Size of the view", deb: "Debug mode: ", deb_an: "The detailed log is on. Trigger the problem, then save the report.", deb_aus: "Debug mode is off.", ber: "Save debug report", ok_ber: "Report saved. It contains no keys, PINs or passwords.", e_bericht: "The report could not be saved there.", ra_an: "Show room", ra_aus: "Close view",
   raz_: "off", raz_laeuft: "running", raz_start: "connecting …", raz_getrennt: "no connection", raz_leer: "not set up", raz_pin_fehlt: "PIN missing", raz_pin_falsch: "wrong PIN", raz_schluessel: "unknown key", raz_pult_gesperrt: "desk blocked", raz_pin_rolle: "wrong kind of PIN", raz_gesperrt: "sign-in locked", raz_web_aus: "no web interface",
   raf_pin_falsch: "The tracker rejects the PIN. Please enter it again.", raf_pin_rolle: "Please use the PIN of the room operator, not the one for technicians or all rooms.", raf_web_aus: "Please turn on the web interface in the tracker.", raf_gesperrt: "A wrong PIN was entered too often in the tracker. It continues by itself shortly.",
   e_pin: "The PIN has 4 to 12 digits.", e_pin_fehlt: "Please enter the PIN of the room operator first."};
@@ -104,7 +106,7 @@ function profileZeigen(d) {
 function beschriften(d) {
   D = {...D, ...d}; T = D.de ? DE : EN; if (D.mac) T = {...T, ...MAC[D.de ? "de" : "en"]}; document.documentElement.lang = D.de ? "de" : "en";
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[e.dataset.t]; });
-  $("go").textContent = T.go; $("imp").textContent = T.imp; $("neu").textContent = T.neu; $("usb").textContent = T.usb; $("fuss").textContent = `${T.fuss} Version ${D.version}`;
+  $("go").textContent = T.go; $("imp").textContent = T.imp; $("neu").textContent = T.neu; $("usb").textContent = T.usb; $("deb").textContent = T.deb + (D.debug ? T.an : T.aus); $("deb").setAttribute("aria-pressed", !!D.debug); $("fuss").textContent = `${T.fuss} Version ${D.version}`;
   $("spr").options[0].textContent = T.spr; $("spr").value = D.sprache; $("key").placeholder = D.hat_schluessel ? T.da : ""; autoZeigen($("auto").getAttribute("aria-pressed") === "true"); liste = ""; melde("");
 }
 function zugang(d) { D.hat_schluessel = d.hat_schluessel; profileZeigen(d); $("ip").value = d.ip; $("port").value = d.port; $("key").value = ""; $("key").placeholder = d.hat_schluessel ? T.da : ""; }
@@ -113,6 +115,7 @@ function raZeigen(a) {
   raAlt = a; raAn = a.an; const z = a.an ? a.zustand : "";
   $("raz").textContent = z === "laeuft" ? `${T.raz_laeuft}: ${a.raum}` : T["raz_" + z]; $("raz").className = z === "laeuft" ? "ok" : ["", "start"].includes(z) ? "" : "bad";
   $("rab").textContent = a.an ? T.ra_aus : T.ra_an; $("rap").placeholder = a.hat_pin ? T.da : ""; if (document.activeElement !== $("rae")) $("rae").checked = a.bedienen;
+  const g = $("rag"); if (!g.options.length && D.skalen) D.skalen.forEach(x => g.add(new Option(x + " %", x))); if (document.activeElement !== g) g.value = a.skala;
   $("raf").textContent = T["raf_" + z] || raFest;
   if (a.schirme) { const s = $("ras"); s.innerHTML = ""; s.add(new Option(T.ra_selbst, "")); a.schirme.forEach((x, i) => s.add(new Option(`${i + 1}: ${x}`, i))); s.value = a.schirm === null ? "" : a.schirm; }
 }
@@ -146,10 +149,13 @@ $("rab").onclick = () => raSetzen({...($("rap").value ? {pin: $("rap").value} : 
 $("rap").onkeydown = e => { if (e.key === "Enter") raSetzen({pin: $("rap").value, an: true}); };
 $("rap").oninput = () => { raFest = ""; };
 $("ras").onchange = () => raSetzen({schirm: $("ras").value === "" ? null : +$("ras").value});
+$("rag").onchange = () => { const skala = +$("rag").value; $("rag").blur(); raSetzen({skala}); };
 $("rae").onchange = () => raSetzen({bedienen: $("rae").checked});
 $("neu").onclick = async () => { await pywebview.api.neu_laden(); melde(T.ok_neu, true); };
 $("usb").onclick = async () => { $("usb").disabled = true; melde(T.usb_los, true);
   try { const r = await pywebview.api.usb_reset(); melde(r.fehler ? T["e_" + r.fehler] : T.ok_usb, !r.fehler); } finally { $("usb").disabled = false; } };
+$("deb").onclick = async () => { const r = await pywebview.api.debug(!D.debug); beschriften({debug: r.debug}); melde(r.fehler ? T["e_" + r.fehler] : r.debug ? T.deb_an : T.deb_aus, !r.fehler); };
+$("ber").onclick = async () => { $("ber").disabled = true; try { const r = await pywebview.api.bericht(); if (!r.abbruch) melde(r.fehler ? T["e_" + r.fehler] : T.ok_ber, !r.fehler); } finally { $("ber").disabled = false; } };
 $("upd").onclick = () => { $("upd").disabled = true; pywebview.api.update(); };
 const endeFrage = an => { $("endef").hidden = !an; $("ende").hidden = an; if (an) $("endef").scrollIntoView({block: "nearest"}); $(an ? "enden" : "ende").focus(); };
 $("ende").onclick = () => endeFrage(true);

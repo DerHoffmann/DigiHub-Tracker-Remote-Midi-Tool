@@ -24,13 +24,16 @@ import time
 import urllib.request
 import zlib
 
-from pult import PULT_VERSION, ansicht, anzeige, einrichten, konfig, update, web
+from pult import PULT_VERSION, ansicht, anzeige, bericht, einrichten, konfig, update, web
 
 ORDNER = os.environ.get("DIGIHUB_BOX_ORDNER", "/var/lib/digihub-box")
 STARTS = os.path.join(ORDNER, "starts")                    # zaehlt linux/box/starts.sh ganz frueh beim Hochfahren
 STARTS_JETZT = os.environ.get("DIGIHUB_BOX_STARTS", "/run/digihub-starts")
 STAND = os.environ.get("DIGIHUB_BOX_STAND", "/run/digihub-pult/stand.json")
 UPDATE_LOG = "/run/digihub-update.log"
+SSH_AB_WERK = "/usr/local/lib/digihub-box/ssh"             # nur im fertigen Image: SSH geht an, sobald es ein eigenes Passwort gibt
+SSH_REGELN = "/etc/ssh/sshd_config.d/10-digihub.conf"
+BENUTZER = "digihub"
 SCHIRM, SCHIRM_EINBAU = "digihub-schirm", "digihub-schirm-einbau"
 STARTPASSWORT = "digihub-setup"
 HOTSPOT_IP, HOTSPOT_NETZ = web.HOTSPOT_IP, ipaddress.ip_network("10.42.0.0/24")
@@ -92,7 +95,7 @@ def passwort_im_terminal(fragen, lauf=ausfuehren):
     # erst anhalten: die laufende Weboberflaeche hat das alte Passwort noch im Speicher und koennte es zurueckschreiben
     lauf("systemctl", "stop", "digihub-box")
     try:
-        Ablage().setzen(passwort=neu)
+        Ablage().setzen(passwort=neu, ssh_neu=True)        # die Weboberflaeche gibt es beim Start auch SSH
         lauf("nmcli", "con", "down", HOTSPOT)              # laeuft er gerade, dann noch mit dem alten Passwort
         if os.path.exists(STARTS_JETZT):
             os.remove(STARTS_JETZT)                        # sonst gaelte nach drei kurzen Starts weiter das Startpasswort
@@ -127,6 +130,11 @@ class Ablage:
     @property
     def display(self):
         return self.d.get("display") if self.d.get("display") in anzeige.TYPEN else "auto"
+
+    @property
+    def ssh(self):
+        """Soll SSH an sein? Auf Geraeten, die nur ein Update bekommen haben, erst nach dem Einschalten auf der Seite"""
+        return self.d["ssh"] is True if "ssh" in self.d else os.path.exists(SSH_AB_WERK)
 
     def setzen(self, **neu):
         self.d.update(neu)
@@ -422,13 +430,60 @@ class Box:
         self.netz.rettung_ende()
         with self.sperre:
             self.sitzungen.clear()
+        if self.ablage.ssh:
+            try:
+                self._ssh_an()
+            except Fehler:                                 # steht im Protokoll, das Passwort der Seite gilt trotzdem
+                pass
         return self.neue_sitzung()
+
+    # SSH: Benutzer digihub, immer mit dem Passwort dieser Seite und nie mit dem Startpasswort
+    def _ssh_an(self):
+        fehler = kennwort_setzen(BENUTZER, self.ablage.d["passwort"])
+        if not fehler:
+            try:
+                with open(SSH_REGELN, "w", encoding="ascii") as f:
+                    f.write("PasswordAuthentication yes\nPermitRootLogin no\n")
+            except OSError as exc:
+                fehler = str(exc)
+        for befehl in () if fehler else (("ssh-keygen", "-A"), ("systemctl", "enable", "ssh"), ("systemctl", "restart", "ssh")):
+            code, text = ausfuehren(*befehl)
+            fehler = fehler or (text.strip()[-300:] or " ".join(befehl) if code else "")
+        if fehler:
+            logging.warning("SSH: %s", fehler)
+            raise Fehler("ssh")
+        self.ablage.setzen(ssh_neu=False)
+        logging.info("SSH is on")
+
+    def ssh(self, d):
+        if d.get("an") is True:
+            if not self.ablage.hat_passwort:
+                raise Fehler("ssh")
+            self._ssh_an()
+        else:
+            ausfuehren("systemctl", "disable", "--now", "ssh")
+            logging.info("SSH is off")
+        self.ablage.setzen(ssh=d.get("an") is True)
+
+    def ssh_abgleichen(self):
+        """Beim Start: Das Passwort wurde im Terminal geaendert"""
+        if self.ablage.ssh and self.ablage.hat_passwort and self.ablage.d.get("ssh_neu"):
+            try:
+                self._ssh_an()
+            except Fehler:
+                pass
+
+    def debug(self, d):
+        einrichten.debug_setzen(d.get("an") is True)
+        konfig.debug_anwenden()                            # die beiden anderen Dienste sehen selbst jede Sekunde nach
 
     # Aufgaben
     def stand(self):
         c, pult = konfig.laden(), pult_stand()
         return {"version": PULT_VERSION, "start": START, "ip": c["ip"], "port": c["port"], "midi": c["midi"], "hat_schluessel": bool(c["schluessel"]), "pult": pult, "profil": c["profil"], "titel": konfig.titel(),
-                "netz": self.netz.stand(), "laender": LAENDER, "adresse": web.adresse(RECHNER, self.ports["http"]), "update": aktiv("digihub-update"), "display": self.ablage.display, "schirm": self.schirm_stand()}
+                "netz": self.netz.stand(), "laender": LAENDER, "adresse": web.adresse(RECHNER, self.ports["http"]), "update": aktiv("digihub-update"), "display": self.ablage.display, "schirm": self.schirm_stand(),
+                "debug": konfig.debug(), "ssh": self.ablage.ssh and self.ablage.hat_passwort, "benutzer": BENUTZER,
+                "abschluss": bool(c["schluessel"]) and pult.get("zustand") == "verbunden" and not self.ablage.d.get("fertig")}
 
     def tracker(self, d):
         alt = konfig.laden()
@@ -483,7 +538,7 @@ class Box:
 
     def schirm_stand(self):
         a = konfig.ansicht()
-        d = {"an": a["an"], "bedienen": a["bedienen"], "hat_pin": bool(konfig.pin()), "zustand": "", "raum": "", "bild": konfig.bild(konfig.laden()["profil"]), "bilder": []}
+        d = {"an": a["an"], "bedienen": a["bedienen"], "skala": a["skala"], "skalen": konfig.SKALA, "hat_pin": bool(konfig.pin()), "zustand": "", "raum": "", "bild": konfig.bild(konfig.laden()["profil"]), "bilder": []}
         if not a["an"]:
             return d
         if not schirm_da():
@@ -499,9 +554,11 @@ class Box:
                 konfig.pin_speichern(d["pin"])
             except ValueError as exc:
                 raise Fehler(str(exc)) from None
-        if an and not konfig.pin():
+        if an and "an" in d and not konfig.pin():
             raise Fehler("pin_fehlt")
         neu = {"an": an, **({"bedienen": d["bedienen"] is True} if "bedienen" in d else {})}
+        if d.get("skala") in konfig.SKALA:
+            neu["skala"] = d["skala"]
         if isinstance(d.get("bild"), str) and len(d["bild"]) <= 200:
             neu["bild"] = {**konfig.ansicht()["bild"], str(konfig.laden()["profil"]): d["bild"]}
         einrichten.ansicht_setzen(**neu)
@@ -546,6 +603,8 @@ class Box:
             time.sleep(GRUSS_S)
 
     def neustart(self):
+        if eingerichtet() and not self.ablage.d.get("fertig"):
+            self.ablage.setzen(fertig=True)                # der eine Neustart nach dem Einrichten
         starts_loeschen()                                  # soll nicht als kurzer Start zaehlen
         threading.Timer(1.0, lambda: ausfuehren("systemctl", "reboot")).start()
 
@@ -624,6 +683,27 @@ class Box:
             raise
         finally:
             self.fw_sperre.release()
+
+
+def kennwort_setzen(benutzer, passwort):
+    """Anmeldung am Geraet. Das Passwort geht ueber stdin, sonst stuende es kurz in der Liste der Programme. -> Fehlertext"""
+    try:
+        r = subprocess.run(["chpasswd"], input=f"{benutzer}:{passwort}\n".encode(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, env=einrichten.umgebung())
+        return (r.stdout.decode("utf-8", "replace").strip() or "chpasswd") if r.returncode else ""
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return str(exc)
+
+
+def bericht_text():
+    """Fehlerbericht mit den Protokollen aller Dienste"""
+    teile = [("Room view", json.dumps(stand_lesen(ansicht.STAND), ensure_ascii=False)), *bericht.linux(ausfuehren)]
+    if os.path.exists(UPDATE_LOG):
+        teile.append(("Last update", bericht.ende(UPDATE_LOG, 50_000)))
+    try:
+        eigenes = Ablage().d.get("passwort")
+    except Exception:
+        eigenes = ""
+    return bericht.erstellen(teile, [eigenes], pult_stand())
 
 
 def firmware_auspacken(datei, ziel):
@@ -802,9 +882,11 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             return self.json(box.stand())
         if was == "/api/update_suchen":
             return self.json({"version": box.update_suchen()})
+        if was == "/api/bericht":
+            return self.json({"name": bericht.dateiname(), "text": bericht_text()})
         if was == "/api/suchen":
             return self.json({"netze": box.netz.suchen()})
-        if was in ("/api/tracker", "/api/profil", "/api/wlan", "/api/display", "/api/sprache", "/api/schirm"):
+        if was in ("/api/tracker", "/api/profil", "/api/wlan", "/api/display", "/api/sprache", "/api/schirm", "/api/ssh", "/api/debug"):
             getattr(box, was[5:])(d)
         elif was in ("/api/neustart", "/api/fertig", "/api/update"):
             getattr(box, was[5:])()
@@ -920,5 +1002,6 @@ def starten():
     ports_ablegen(box)
     threading.Thread(target=https_starten, args=(box,), daemon=True).start()
     threading.Thread(target=box.gruessen, daemon=True).start()
+    threading.Thread(target=box.ssh_abgleichen, daemon=True).start()
     logging.info("Web interface on port %d, version %s", port, PULT_VERSION)
     s.serve_forever()

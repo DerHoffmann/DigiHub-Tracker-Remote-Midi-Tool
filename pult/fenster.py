@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 
-from pult import PULT_VERSION, ansicht, konfig, mac, update, usb
+from pult import PULT_VERSION, ansicht, bericht, konfig, mac, update, usb
 
 RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "DigiHubPult"
 WARTET = threading.Event()
@@ -186,7 +186,7 @@ class Bruecke:
     # Raum-Ansicht
     def _ansicht_laden(self):
         c = self._pult.cfg
-        return {"profil": c["profil"], "ip": c["ip"], "port": c["port"], "pin": self._pin, "bedienen": self._ansicht["bedienen"], "deutsch": self._pult.deutsch,
+        return {"profil": c["profil"], "ip": c["ip"], "port": c["port"], "pin": self._pin, "bedienen": self._ansicht["bedienen"], "skala": self._ansicht["skala"], "deutsch": self._pult.deutsch,
                 "abgelehnt": ansicht.abgelehnt(self._pult.stand())}
 
     def _ansicht_zu(self):
@@ -221,6 +221,8 @@ class Bruecke:
             self._ansicht["schirm"] = neu["schirm"] if type(neu["schirm"]) is int else None
         if "bedienen" in neu:
             self._ansicht["bedienen"] = neu["bedienen"] is True
+        if neu.get("skala") in konfig.SKALA:
+            self._ansicht["skala"] = neu["skala"]
         if "an" in neu and not fehler:
             self._ansicht["an"] = neu["an"] is True
             if neu["an"] and not self._pin:
@@ -236,7 +238,7 @@ class Bruecke:
     def start(self):
         c = self._pult.cfg
         return {**self._zugang(), "midi": c["midi"], "autostart": autostart_an(),
-                "de": deutsch(), "sprache": konfig.sprache(), "version": PULT_VERSION, "nach_update": self._nach_update, "mac": konfig.MAC}
+                "de": deutsch(), "sprache": konfig.sprache(), "version": PULT_VERSION, "nach_update": self._nach_update, "mac": konfig.MAC, "debug": konfig.debug(), "skalen": konfig.SKALA}
 
     def _zugang(self):
         c = self._pult.cfg
@@ -350,6 +352,30 @@ class Bruecke:
 
     def neu_laden(self):
         self._pult.neu_laden()
+        return {"ok": True}
+
+    # Debug-Modus
+    def debug(self, an):
+        try:
+            konfig.debug_setzen(an)
+        except OSError as exc:
+            logging.error("Saving: %s", exc)
+            return {"fehler": "speichern", "debug": konfig.debug()}
+        konfig.debug_anwenden()
+        return {"ok": True, "debug": konfig.debug()}
+
+    def bericht(self):
+        """Fehlerbericht als Textdatei speichern, wohin, fragt das System"""
+        import webview
+        wahl = self._fenster.create_file_dialog(webview.FileDialog.SAVE, save_filename=bericht.dateiname())
+        if not wahl:
+            return {"abbruch": True}
+        try:
+            with open(wahl if isinstance(wahl, str) else wahl[0], "w", encoding="utf-8") as f:
+                f.write(bericht.erstellen(bericht.protokolle(), stand={**self._pult.stand(), "view": self._ansicht_stand()}))
+        except OSError as exc:
+            logging.error("Report: %s", exc)
+            return {"fehler": "bericht"}
         return {"ok": True}
 
     def beenden(self):

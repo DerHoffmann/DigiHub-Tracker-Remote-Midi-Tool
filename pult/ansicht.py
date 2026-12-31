@@ -23,9 +23,18 @@ PRUEFEN_S, WARTEN_S, GESPERRT_S = 5.0, 5.0, 65.0
 AUSFALL = 3                # so viele Pruefungen nacheinander duerfen fehlschlagen, vorher bleibt das Bild stehen
 FEST = ("leer", "pin_fehlt", "pin_falsch", "pin_rolle")          # hier hilft nur eine neue Eingabe
 
-# Laeuft in der Seite des Trackers. Die Uhr geht nach dem Tracker-PC, ein Raspberry Pi ohne Internet hat keine richtige. Nur ansehen: keine Maus, keine Tasten. Escape merkt sich den Wunsch zu schliessen.
-WAECHTER = """(() => { const nur = %s; window.__dhUhr = %d;
-  if (window.__dhUhr && !window.__dhDate) { const D = window.__dhDate = Date, da = () => D.now() + window.__dhUhr; window.Date = new Proxy(D, {construct: (t, a) => a.length ? new t(...a) : new t(da()), get: (t, k) => k === "now" ? da : t[k]}); }
+# Die Uhr der Seite geht nach dem Tracker-PC, ein Raspberry Pi ohne Internet hat keine richtige. Sie laeuft unabhaengig von der Uhr des Geraets weiter:
+# Holt sich der Pi nach dem Start die Zeit aus dem Internet, springt seine Uhr. Die Seite haelt danach Abfragen, die sie alle paar Sekunden macht
+# (vMix, Bild), sonst fuer schon erledigt und zeigt bis zum Neustart den alten Stand.
+UHR = """(soll => { const D = window.__dhDate || Date;
+  if (!window.__dhDate) { window.__dhDate = D; window.__dhBasis = D.now() - performance.now(); const da = () => Math.round(window.__dhBasis + performance.now());
+    window.Date = new Proxy(D, {construct: (t, a) => a.length ? new t(...a) : new t(da()), get: (t, k) => k === "now" ? da : t[k]}); }
+  const ab = soll - Date.now(); if (Math.abs(ab) > 3000) { window.__dhBasis += ab; if (ab < 0) try { S.airT = 0; } catch (e) {} } })(%d);"""
+
+# Laeuft in der Seite des Trackers. Nur ansehen: keine Maus, keine Tasten. Escape merkt sich den Wunsch zu schliessen.
+WAECHTER = """(() => { const nur = %s, skala = %s;
+  if (window.__dhSkala !== skala) { window.__dhSkala = skala; let z = document.getElementById("dh-skala"); if (!z) { z = document.createElement("style"); z.id = "dh-skala"; document.head.append(z); }
+    z.textContent = skala === 1 ? "" : `html{zoom:${skala}} body.tablet #view{height:${100 / skala}dvh!important}`; }
   if (window.__dh !== nur) { window.__dh = nur;
   if (!window.__dhTasten) { window.__dhTasten = true; window.addEventListener("keydown", e => { if (e.key === "Escape") window.__dhEnde = true; if (window.__dh) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); }
   let s = document.getElementById("dh-nur"); if (!s) { s = document.createElement("style"); s.id = "dh-nur"; document.head.append(s); }
@@ -38,6 +47,10 @@ BILDWAHL = """(() => { const will = %s, nur = %s, alle = [...document.querySelec
   const ziel = alle.find(b => b.dataset.cam === will) || alle.find(b => !b.dataset.cam);
   if (ziel && !ziel.classList.contains("on") && (nur || window.__dhBild !== will)) ziel.click();
   window.__dhBild = will; return JSON.stringify(alle.map(b => b.dataset.cam).filter(Boolean)); })()"""
+
+# Nur im Debug-Modus: was die Seite gerade zeigt
+LAGE = """(() => { const t = s => (document.querySelector(s) || {}).textContent || "", b = document.querySelector("#tr-pic img") || {}; let a = {}; try { a = Object.values(S.air || {})[0] || {}; } catch (e) {}
+  return JSON.stringify({message: t("#tr-msg"), shows: t("#tr-cap"), picture: [b.naturalWidth || 0, b.naturalHeight || 0], vmix: a.vmix, output: a.out, why: a.out_why, tags: t("#tb-air"), alerts: t("#tr-msgs"), window: [innerWidth, innerHeight], clock: new Date().toISOString()}); })()"""
 
 DE = {"start": ("Verbinde …", ""), "leer": ("Noch nicht eingerichtet", "Bitte zuerst im Remote Midi Tool die Verbindung zum Tracker eintragen."),
       "schluessel": ("Schlüssel unbekannt", "Der Tracker kennt den Schlüssel dieses Pults nicht. Bitte im Tracker unter Remote MIDI die Zugangsdaten neu holen und im Remote Midi Tool eintragen."),
@@ -114,9 +127,9 @@ def web_port(ip, port):
     return None
 
 
-def anmelden(ip, port, pin):
+def anmelden(ip, port, pin, uhr=None):
     """-> (Zustand, Sitzung, Raum)"""
-    status, roh = frage(ip, port, "/api/login", {"pin": pin})
+    status, roh = frage(ip, port, "/api/login", {"pin": pin}, uhr=uhr)
     try:
         d = json.loads(roh)
         d = d if isinstance(d, dict) else {}
@@ -144,8 +157,9 @@ def adresse(ip, port, sitzung, raum):
 
 class Ansicht:
     """Haelt die Ansicht am Laufen. laden() -> {"profil", "ip", "port", "pin", "bedienen", "deutsch"}, dazu "abgelehnt": Hinweis von abgelehnt()
-    und "bild": Kamera fuer den Bildschirm, "" = automatisch; ohne "bild" bleibt die Wahl der Seite
-    fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen."""
+    und "bild": Kamera fuer den Bildschirm, "" = automatisch; ohne "bild" bleibt die Wahl der Seite. "skala": Groesse in Prozent
+    fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen. Wenn es das kann:
+    vorab(code) laeuft vor jeder Seite, skala(faktor) vergroessert wie der Zoom im Browser."""
 
     def __init__(self, fenster, laden, zu=None, einrichten=None, melden=lambda zustand, raum, bilder: None):
         """zu: bei Escape, None = laesst sich dort nicht schliessen. einrichten() -> Adressen der Seite zum Einrichten (Raspberry Pi)"""
@@ -154,7 +168,8 @@ class Ansicht:
         self.ende = threading.Event()
         self._gezeigt = self._zugang = self._sitzung = None
         self._naechste = self._pruefen = 0.0
-        self._ausfall = self._uhr = 0
+        self._ausfall, self._uhr = 0, None                    # Uhr des Trackers minus time.monotonic() in ms, None = noch unbekannt
+        self._skala = None
 
     def laufen(self, takt=1.0):
         while not self.ende.is_set():
@@ -188,19 +203,28 @@ class Ansicht:
             self.abmelden()
             self._zugang, self._naechste, self._ausfall = zugang, 0.0, 0
             self._setzen("start", c["deutsch"])
+        skala = c.get("skala", 100) / 100
+        if skala != self._skala and hasattr(self.fenster, "skala"):
+            self.fenster.skala(skala)
+        self._skala = skala
         abgelehnt = c.get("abgelehnt")
         if abgelehnt and self._sitzung:                       # der Tracker will dieses Pult nicht: auch den Raum nicht mehr zeigen
             self.abmelden()
             self.zustand, self._naechste = "start", 0.0
         if self._gezeigt:
             try:
-                if self.fenster.js(WAECHTER % ("false" if c["bedienen"] else "true", self._uhr) if self._sitzung else "!!window.__dhEnde") and self.zu:
+                if self.fenster.js(self._uhr_js() + WAECHTER % ("false" if c["bedienen"] else "true", 1 if hasattr(self.fenster, "skala") else skala) if self._sitzung else "!!window.__dhEnde") and self.zu:
                     self.zu()
                     return True
             except (OSError, RuntimeError):                   # Seite laedt gerade
                 pass
             if self._sitzung and "bild" in c:
                 self._bild_waehlen(c["bild"], not c["bedienen"])
+            if self._sitzung and jetzt >= self._pruefen and logging.getLogger().isEnabledFor(logging.DEBUG):
+                try:
+                    logging.debug("Room view shows: %s", self.fenster.js(LAGE))
+                except (OSError, RuntimeError) as exc:
+                    logging.debug("Room view page: %s", exc)
         if abgelehnt:                                         # self.zustand bleibt, sonst ginge danach eine falsche PIN noch einmal hinaus
             self._zeigen(abgelehnt, c["deutsch"])
         elif self._sitzung:
@@ -227,10 +251,12 @@ class Ansicht:
         if not ip or not pin:
             self._naechste = jetzt + WARTEN_S
             return self._setzen("pin_fehlt" if ip else "leer", c["deutsch"])
+        uhr = []
         try:
             web = web_port(ip, port)
-            zustand, sitzung, raum = anmelden(ip, web, pin) if web else ("web_aus", "", "")
-        except OSError:
+            zustand, sitzung, raum = anmelden(ip, web, pin, uhr) if web else ("web_aus", "", "")
+        except OSError as exc:
+            logging.debug("Room view: %s", exc)
             zustand, sitzung, raum = "getrennt", "", ""
         self._naechste = jetzt + (GESPERRT_S if zustand == "gesperrt" else WARTEN_S)
         if zustand != "laeuft":
@@ -238,6 +264,9 @@ class Ansicht:
         logging.info("Room view: signed in to room %s", raum)
         self._sitzung, self.raum, self.zustand, self.bilder = (ip, web, sitzung), raum, "laeuft", []
         self._pruefen, self._ausfall, self._gezeigt = jetzt, 0, ("laeuft", raum)
+        self._uhr_stellen(uhr)
+        if hasattr(self.fenster, "vorab"):                    # die Uhr muss stimmen, bevor die Seite sich Zeiten merkt
+            self.fenster.vorab(self._uhr_js())
         self.fenster.seite(adresse(ip, web, sitzung, raum))
         self.melden("laeuft", raum, [])
 
@@ -259,12 +288,14 @@ class Ansicht:
 
     def _uhr_stellen(self, uhr):
         try:
-            ab = round((email.utils.parsedate_to_datetime(uhr[0]).timestamp() - time.time()) * 1000)
+            neu = round((email.utils.parsedate_to_datetime(uhr[0]).timestamp() + 0.5 - time.monotonic()) * 1000)          # nur auf die Sekunde genau
         except (IndexError, TypeError, ValueError):
             return
-        ab = ab if abs(ab) > 20_000 else 0                    # die Angabe ist nur auf die Sekunde genau
-        if abs(ab - self._uhr) > 5000 or not ab:
-            self._uhr = ab
+        if self._uhr is None or abs(neu - self._uhr) > 2000:
+            self._uhr = neu
+
+    def _uhr_js(self):
+        return "" if self._uhr is None else UHR % (self._uhr + time.monotonic() * 1000)
 
     def abmelden(self):
         merk, self._sitzung, self.raum = self._sitzung, None, ""
@@ -300,6 +331,12 @@ class Leitung:
     def html(self, text):
         self._senden("html", text)
 
+    def vorab(self, code):
+        self._senden("vorab", code)
+
+    def skala(self, faktor):
+        self._senden("skala", faktor)
+
     def js(self, code):
         self._senden("js", code)
         zeile = self._p.stdout.readline()
@@ -334,10 +371,11 @@ def am_hdmi(befehl=("/usr/bin/python3", BILD)):
 
     def laden():
         """Jedes Mal neu lesen: Profil, PIN und Wahl aendert die Seite zum Einrichten"""
-        c = konfig.laden()
+        c, wahl = konfig.laden(), konfig.ansicht()
+        konfig.debug_anwenden()
         if konfig.deutsch_ohne_fenster() != deutsch:          # der Browser nimmt die Sprache nur beim Start an, systemd startet neu
             a.ende.set()
-        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": konfig.ansicht()["bedienen"], "bild": konfig.bild(c["profil"]), "deutsch": deutsch, "abgelehnt": abgelehnt(pult_stand())}
+        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": wahl["bedienen"], "skala": wahl["skala"], "bild": konfig.bild(c["profil"]), "deutsch": deutsch, "abgelehnt": abgelehnt(pult_stand())}
 
     def melden(zustand, raum, bilder):
         with open(STAND + ".tmp", "w", encoding="utf-8") as f:

@@ -72,7 +72,7 @@ hoch() { systemctl -q -M probe is-active digihub-box 2>/dev/null; }
 pruefe "System faehrt hoch" bis 170 hoch || { tail -80 "$W/konsole.log"; im systemctl list-jobs; log; exit 1; }
 im journalctl --no-pager -b | grep -iE "timed out|expecting device|dependency failed|failed" | head -20
 im systemd-analyze critical-chain digihub-box.service --no-pager | head -20
-anmeldung() { im passwd -S digihub; perl -e 'open F,$ARGV[0]; while(<F>){@a=split /:/; exit(crypt("digihub-setup",$a[1]) ne $a[1]) if $a[0] eq "digihub"} exit 1' "$R/etc/shadow"; }
+anmeldung() { im passwd -S digihub; perl -e 'open F,$ARGV[0]; while(<F>){@a=split /:/; exit(crypt($ARGV[1],$a[1]) ne $a[1]) if $a[0] eq "digihub"} exit 1' "$R/etc/shadow" "${1:-digihub-setup}"; }
 pruefe "fester Benutzer mit Startpasswort" anmeldung
 keine_frage() { [ "$(im systemctl is-enabled userconfig.service)" = masked ] && [ "$(im systemctl is-enabled getty@tty1.service)" = enabled ]; }
 pruefe "keine Frage nach einem Benutzer" keine_frage
@@ -91,7 +91,16 @@ pruefe "Begruessung vor der Anmeldung am Monitor" vor_anmeldung
 pruefe "Seite oeffnet sich von selbst" sh -c "ip netns exec handy curl -s -m 10 -o /dev/null -w '%{redirect_url}' --resolve captive.apple.com:80:$ADR http://captive.apple.com/hotspot-detect.html | grep -qx http://$ADR/"
 pruefe "jeder Name fuehrt zur Seite" sh -c "ip netns exec handy dig +short +time=5 @$ADR captive.apple.com | grep -qx $ADR"
 pruefe "ohne Anmeldung gesperrt" sh -c "ip netns exec handy curl -s -o /dev/null -w '%{http_code}' -H 'X-DigiHub: 1' -d '{}' http://$ADR/api/stand | grep -qx 401"
+ssh_zu() { ! timeout 5 ip netns exec handy bash -c "</dev/tcp/$ADR/22" 2>/dev/null; }
+pruefe "SSH ist zu, solange das Startpasswort gilt" ssh_zu
 pruefe "Passwort festlegen" hat passwort ok '{"passwort": "probe-passwort"}'
+pruefe "SSH-Benutzer hat das eigene Passwort" anmeldung probe-passwort
+ssh_geht() { [[ "$(ip netns exec handy timeout 5 bash -c "exec 3<>/dev/tcp/$ADR/22; head -c 7 <&3" 2>/dev/null)" == SSH-2.0 ]]; }
+pruefe "SSH ist jetzt an" bis 15 ssh_geht || im systemctl status ssh --no-pager
+ssh_mit() { printf '#!/bin/sh\necho "%s"\n' "$1" > "$W/frage"; chmod 700 "$W/frage"; ip netns exec handy env DISPLAY=:0 SSH_ASKPASS="$W/frage" SSH_ASKPASS_REQUIRE=force setsid -w timeout 20 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 "digihub@$ADR" id -un 2>/dev/null | grep -qx digihub; }
+pruefe "SSH mit dem eigenen Passwort" ssh_mit probe-passwort
+nicht_mit_start() { ! ssh_mit digihub-setup; }
+pruefe "SSH nicht mit dem Startpasswort" nicht_mit_start
 pruefe "vom Hotspot kein Weg ins LAN" sh -c "! ip netns exec handy curl -s -m 4 http://10.77.0.1:8100/ >/dev/null"
 im nmcli con add type ethernet ifname host0 con-name lan ipv4.method manual ipv4.addresses 10.77.0.2/24 >/dev/null; im nmcli con up lan
 pruefe "auch mit LAN kein Weg vom Hotspot ins LAN" sh -c "! ip netns exec handy curl -s -m 4 http://10.77.0.1:8100/ >/dev/null"
@@ -119,6 +128,16 @@ chmod +x "$R/root/text.sh"
 texte() { im mkdir -p -m 700 /run/text; im timeout 60 env XDG_RUNTIME_DIR=/run/text WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 LIBGL_ALWAYS_SOFTWARE=1 cage -s -- /root/text.sh | tee "$W/text"; grep -qF '{"wert": "[1,2]"}' "$W/text" && grep -qF '{"wert": false}' "$W/text"; }
 pruefe "Browser gibt Texte zurueck" texte
 rm -f "$R/root/text.sh"
+# live picture: the page of the tracker reads the stream itself, WebKit needs the relay in bild.py for it
+cp tests/strom_probe.py "$R/root/strom.py"
+strom() { im timeout 60 env XDG_RUNTIME_DIR=/run/text WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 LIBGL_ALWAYS_SOFTWARE=1 cage -s -- python3 /root/strom.py | tee "$W/strom"; grep -q "STROM OK" "$W/strom"; }
+pruefe "Live-Bild kommt im Browser an" strom
+rm -f "$R/root/strom.py"
+pruefe "Debug-Modus einschalten" hat debug ok '{"an": true}'
+bericht() { api bericht > "$W/bericht"; wc -c "$W/bericht"; grep -q "===== Log" "$W/bericht" && grep -q "Debug mode on" "$W/bericht" && ! grep -qE "probe-passwort|geheim\b|4711" "$W/bericht"; }
+pruefe "Fehlerbericht ohne Passwoerter" bericht
+im_terminal() { im digihub-midi --report | grep -q "===== Log" && im digihub-midi --debug off | grep -q "Debug mode off"; }
+pruefe "Fehlerbericht im Terminal" im_terminal
 pruefe "Hotspot ausschalten" hat fertig ok
 sleep 6
 pruefe "Hotspot ist aus" hotspot_aus
@@ -182,7 +201,7 @@ for n in 1 2 3; do
     [ $n = 3 ] || sleep 12
 done
 bis 170 hoch
-pruefe "fester Benutzer auch nach mehreren Starts" anmeldung; grep -E ":/bin/bash$" "$R/etc/passwd"
+pruefe "fester Benutzer auch nach mehreren Starts" anmeldung probe-passwort; grep -E ":/bin/bash$" "$R/etc/passwd"
 pruefe "dreimal gezaehlt" bis 20 sh -c "grep -qx 3 $R/var/lib/digihub-box/starts"
 pruefe "Rettung: Hotspot wieder mit dem Startpasswort" bis 15 handy_an digihub-setup || log
 rm -f "$K"
@@ -195,6 +214,7 @@ pruefe "Hotspot nimmt das neue Passwort" bis 15 handy_an drittes-passwort || log
 pruefe "altes Passwort gilt nicht mehr" hat anmelden passwort_falsch '{"passwort": "zweites-passwort"}'
 pruefe "auch das Startpasswort oeffnet nichts" hat start '"offen": false'
 pruefe "neues Passwort gilt auf der Seite" hat anmelden '"ok": true' '{"passwort": "drittes-passwort"}'
+pruefe "SSH hat das neue Passwort aus dem Terminal" bis 20 anmeldung drittes-passwort
 pruefe "Einstellungen sind nach dem Zuruecksetzen noch da" hat stand '"ip": "10.77.0.1"'
 log 40
 machinectl terminate probe; kill $TRACKER; sleep 3

@@ -3,6 +3,7 @@ import http.client
 import ipaddress
 import io
 import json
+import logging
 import os
 import socket
 import ssl
@@ -330,7 +331,7 @@ class BoxTest(unittest.TestCase):
         rufe, da = [], mock.patch.object(box, "schirm_da", return_value=True)
         with da as schirm_da, mock.patch.object(box, "ausfuehren", side_effect=lambda *a, **k: rufe.append(a) or (0, "")), \
                 mock.patch.object(ansicht, "STAND", os.path.join(self.d, "schirm.json")):
-            self.assertEqual(self.api("stand")["schirm"], {"an": False, "bedienen": False, "hat_pin": False, "zustand": "", "raum": "", "bild": "", "bilder": []})
+            self.assertEqual(self.api("stand")["schirm"], {"an": False, "bedienen": False, "skala": 100, "skalen": list(konfig.SKALA), "hat_pin": False, "zustand": "", "raum": "", "bild": "", "bilder": []})
             self.assertEqual(self.api("schirm", {"an": True}), {"fehler": "pin_fehlt"})
             self.assertEqual(self.api("schirm", {"an": True, "pin": "12"}), {"fehler": "pin"})
             self.assertEqual((rufe, konfig.ansicht()["an"]), ([], False))
@@ -342,11 +343,14 @@ class BoxTest(unittest.TestCase):
                 json.dump({"zustand": "laeuft", "raum": "Saal", "bilder": ["Bühne", "Kanzel"]}, f)
             r, roh = self.http("POST", "/api/stand", {})
             self.assertNotIn(b"4711", roh)                                          # die PIN geht nie an die Seite
-            self.assertEqual(json.loads(roh)["schirm"], {"an": True, "bedienen": False, "hat_pin": True, "zustand": "laeuft", "raum": "Saal", "bild": "", "bilder": ["Bühne", "Kanzel"]})
+            self.assertEqual(json.loads(roh)["schirm"], {"an": True, "bedienen": False, "skala": 100, "skalen": list(konfig.SKALA), "hat_pin": True, "zustand": "laeuft", "raum": "Saal", "bild": "", "bilder": ["Bühne", "Kanzel"]})
             self.assertEqual(self.api("schirm", {"bedienen": True}), {"ok": True})
-            self.assertEqual((rufe, konfig.ansicht()), ([], {"an": True, "schirm": None, "bedienen": True, "bild": {}}))
+            self.assertEqual((rufe, konfig.ansicht()), ([], {"an": True, "schirm": None, "bedienen": True, "skala": 100, "bild": {}}))
             self.assertEqual(self.api("schirm", {"bild": "Kanzel"}), {"ok": True})
             self.api("schirm", {"bild": 5})
+            self.api("schirm", {"skala": 125})
+            self.api("schirm", {"skala": 126})
+            self.assertEqual((rufe, self.api("stand")["schirm"]["skala"]), ([], 125))
             self.assertEqual((rufe, self.api("stand")["schirm"]["bild"], konfig.ansicht()["bedienen"]), ([], "Kanzel", True))       # laeuft weiter, nichts startet neu
             self.api("profil", {"profil": 2})
             self.assertEqual(self.api("stand")["schirm"]["bild"], "")                    # anderer Raum, andere Kameras
@@ -359,6 +363,79 @@ class BoxTest(unittest.TestCase):
             self.api("schirm", {"an": True})
             self.assertEqual((rufe[-1][0], rufe[-1][-2:]), ("systemd-run", ("/usr/local/lib/digihub-box/schirm.sh", "--start")))
             self.assertEqual(self.api("stand")["schirm"]["zustand"], "einbau_fehlt")
+
+    def test_ssh(self):
+        """Nie mit dem Startpasswort, und auf Geraeten nur mit Update erst nach dem Einschalten"""
+        rufe, worte = [], []
+        da = os.path.join(self.d, "ab_werk")
+        regeln = os.path.join(self.d, "regeln")
+        with mock.patch.multiple(box, SSH_AB_WERK=da, SSH_REGELN=regeln, kennwort_setzen=lambda *a: worte.append(a) or "", ausfuehren=lambda *a, **k: rufe.append(a) or (0, "")):
+            self.api("ssh", {"an": True}, status=401)
+            self.einrichten()
+            self.assertEqual((self.api("stand")["ssh"], worte), (False, []))
+            self.assertEqual(self.api("ssh", {"an": True}), {"ok": True})
+            self.assertEqual((worte, rufe), ([("digihub", "mein-passwort")], [("ssh-keygen", "-A"), ("systemctl", "enable", "ssh"), ("systemctl", "restart", "ssh")]))
+            self.assertIn(b"PermitRootLogin no", lesen(regeln))
+            self.assertTrue(self.api("stand")["ssh"])
+            self.api("passwort", {"passwort": "neues-passwort"})                       # gilt gleich auch fuer SSH
+            self.assertEqual(worte[-1], ("digihub", "neues-passwort"))
+            self.api("ssh", {"an": False})
+            self.assertEqual((rufe[-1], self.api("stand")["ssh"]), (("systemctl", "disable", "--now", "ssh"), False))
+            worte.clear()
+            self.api("passwort", {"passwort": "drittes-passwort"})
+            self.assertEqual(worte, [])
+            self.box.ablage.d = {}                                                    # neues Image
+            open(da, "w").close()
+            self.box.ssh_abgleichen()
+            self.assertEqual((self.api("start")["offen"], worte), (True, []))
+            self.api("passwort", {"passwort": "mein-passwort"})
+            self.assertEqual((worte, self.api("stand")["ssh"]), ([("digihub", "mein-passwort")], True))
+            self.assertEqual(box.passwort_im_terminal(mock.Mock(return_value="terminal-passwort"), lambda *a: (0, "")), "")
+            self.neu_starten()
+            self.box.ssh_abgleichen()
+            self.box.ssh_abgleichen()                                                  # nur einmal
+            self.assertEqual(worte[1:], [("digihub", "terminal-passwort")])
+            with mock.patch.object(box, "kennwort_setzen", return_value="kaputt"), self.assertLogs(level="WARNING"):
+                self.keks = ""
+                self.api("anmelden", {"passwort": "terminal-passwort"})
+                self.assertEqual(self.api("ssh", {"an": True}), {"fehler": "ssh"})
+
+    def test_debug_und_bericht(self):
+        wurzel = logging.getLogger()
+        self.addCleanup(wurzel.setLevel, wurzel.level)
+        self.api("bericht", status=401)
+        self.api("debug", {"an": True}, status=401)
+        self.einrichten()
+        self.assertEqual(self.api("debug", {"an": True}), {"ok": True})
+        self.assertEqual((self.api("stand")["debug"], wurzel.level), (True, logging.DEBUG))
+        self.api("debug", {"an": False})
+        self.assertEqual((self.api("stand")["debug"], wurzel.level), (False, logging.INFO))
+        with mock.patch.object(box, "ausfuehren", side_effect=lambda *a, **k: (0, f"{a[0]}: mein-passwort geheim-1")):
+            r = self.api("bericht")
+        self.assertRegex(r["name"], r"^DigiHub-Midi-debug_.*\.txt$")
+        self.assertIn("journalctl: *** ***", r["text"])
+        for g in ("mein-passwort", "geheim-1"):
+            self.assertNotIn(g, r["text"])
+
+    def test_einmal_neu_starten_nach_dem_einrichten(self):
+        def verbunden(z):
+            with open(box.STAND, "w", encoding="utf-8") as f:
+                json.dump({"zustand": z}, f)
+        self.api("passwort", {"passwort": "mein-passwort"})
+        verbunden("verbunden")
+        self.assertFalse(self.api("stand")["abschluss"])                              # noch kein Tracker eingetragen
+        self.api("tracker", {"datei": GUT})
+        verbunden("getrennt")
+        self.assertFalse(self.api("stand")["abschluss"])
+        verbunden("verbunden")
+        self.assertTrue(self.api("stand")["abschluss"])
+        with mock.patch.object(box.threading, "Timer") as uhr:
+            self.assertEqual(self.api("neustart"), {"ok": True})
+        uhr.return_value.start.assert_called_once()
+        self.neu_starten()
+        self.keks = ""
+        self.api("anmelden", {"passwort": "mein-passwort"})
+        self.assertFalse(self.api("stand")["abschluss"])
 
     # ---------------------------------------------------- Hotspot
     def test_erster_start_und_wlan(self):

@@ -14,6 +14,8 @@
 #              sudo digihub-midi --reset-password     Raspberry Pi image: new password for the setup page and the hotspot
 #              sudo digihub-midi --web-port           Raspberry Pi image: other port for the setup page, also in /etc/digihub-midi.conf
 #              sudo digihub-midi --qr                 Raspberry Pi image: address and QR code of the setup page
+#              sudo digihub-midi --debug on           detailed log, --debug off turns it off again
+#              sudo digihub-midi --report > report.txt     debug report without keys, PINs and passwords
 set -e
 [ "$(id -u)" = 0 ] || { echo "Please run with sudo: sudo sh install.sh"; exit 1; }
 NAME=DigiHub-Tracker-Remote-Midi-Tool
@@ -43,6 +45,9 @@ case "$1" in
         [ -x "$ZIEL/digihub-pult" ] || { echo "The program is not installed."; exit 1; }
         [ "$1" = --qr ] && exec "$ZIEL/digihub-pult" --web-info
         exec "$ZIEL/digihub-pult" --web-port;;
+    --report|--debug)
+        [ -x "$ZIEL/digihub-pult" ] || { echo "The program is not installed."; exit 1; }
+        exec "$ZIEL/digihub-pult" "$@";;
     --setup|--update|--menu) MODUS="$1";;
     "") ;;
     -*) echo "Unknown option: $1"; exit 1;;
@@ -109,7 +114,7 @@ install -m 644 "$PAKET/digihub-pult.service" "$DIENST"
 install -m 644 "$PAKET/70-digihub-streamdeck.rules" "$REGEL"
 udevadm control --reload 2>/dev/null && udevadm trigger --subsystem-match=hidraw 2>/dev/null || true
 mkdir -p "$(dirname "$BEFEHL")"
-printf '#!/bin/sh\n[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"\nexec sh %s/install.sh "${1:---menu}"\n' "$ZIEL" > "$BEFEHL"
+printf '#!/bin/sh\n[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"\n[ $# -gt 0 ] || set -- --menu\nexec sh %s/install.sh "$@"\n' "$ZIEL" > "$BEFEHL"
 chmod 755 "$BEFEHL"
 if [ -d /usr/local/lib/digihub-box ] && [ -d "$PAKET/box" ]; then sh "$PAKET/box/einbau.sh"; fi          # only in the Raspberry Pi image
 systemctl daemon-reload

@@ -2,11 +2,13 @@
 
 import base64
 import json
+import logging
 import os
 import sys
 
 WINDOWS, MAC = sys.platform.startswith("win"), sys.platform == "darwin"
 PROFILE = (1, 2)
+SKALA = (50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200)          # Groesse der Raum-Ansicht in Prozent
 
 
 def ordner():
@@ -136,10 +138,10 @@ def pin_speichern(neu, profil=None):
 
 
 def ansicht():
-    """Raum-Ansicht: {"an", "schirm": Nummer des Bildschirms ab 0, "bedienen": darf man dort auch schalten, "bild": {Profil: Kamera, die der Bildschirm zeigt}}"""
+    """Raum-Ansicht: {"an", "schirm": Nummer des Bildschirms ab 0, "bedienen": darf man dort auch schalten, "bild": {Profil: Kamera, die der Bildschirm zeigt}, "skala": Groesse in Prozent}"""
     d = _lesen("ansicht.json")
     schirm, bild = d.get("schirm"), d.get("bild")
-    return {"an": d.get("an") is True, "schirm": schirm if type(schirm) is int and schirm >= 0 else None, "bedienen": d.get("bedienen") is True,
+    return {"an": d.get("an") is True, "schirm": schirm if type(schirm) is int and schirm >= 0 else None, "bedienen": d.get("bedienen") is True, "skala": d["skala"] if d.get("skala") in SKALA else 100,
             "bild": {n: k for n, k in bild.items() if isinstance(k, str) and k} if isinstance(bild, dict) else {}}
 
 
@@ -150,6 +152,23 @@ def ansicht_setzen(**neu):
 def bild(profil):
     """Welche Kamera der Bildschirm in diesem Profil zeigt. "" = automatisch"""
     return ansicht()["bild"].get(str(profil), "")
+
+
+def debug():
+    """Debug-Modus: Das Protokoll wird ausfuehrlich"""
+    return _lesen("debug.json").get("an") is True
+
+
+def debug_setzen(an):
+    _schreiben("debug.json", {"an": bool(an)})
+
+
+def debug_anwenden():
+    """Gilt ohne Neustart, die Dienste rufen das jede Sekunde auf"""
+    stufe, wurzel = logging.DEBUG if debug() else logging.INFO, logging.getLogger()
+    if wurzel.level != stufe:
+        wurzel.setLevel(stufe)
+        logging.info("Debug mode %s", "on" if stufe == logging.DEBUG else "off")
 
 
 def laden(profil=None):

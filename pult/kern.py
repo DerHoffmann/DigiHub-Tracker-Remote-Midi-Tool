@@ -56,6 +56,19 @@ class Fehler(Exception):
 
 def anfrage(cfg, pfad, daten, warten=2.0):
     """Eine Anfrage an den Tracker, nie wiederholt. -> dict"""
+    beginn, ergebnis = time.monotonic(), "ok"
+    try:
+        return _anfrage(cfg, pfad, daten, warten)
+    except (Abgelehnt, Fehler) as exc:
+        ergebnis = str(exc) or type(exc).__name__
+        raise
+    finally:
+        ms = (time.monotonic() - beginn) * 1000
+        if ergebnis != "ok" or ms > 300 or pfad != "/pult/status":          # der Status kommt jede Sekunde, da zaehlt nur Auffaelliges
+            logging.debug("Tracker %s: %s, %.0f ms", pfad, ergebnis, ms)
+
+
+def _anfrage(cfg, pfad, daten, warten):
     c = http.client.HTTPConnection(cfg["ip"], cfg["port"], timeout=2.0)
     try:
         c.connect()
@@ -197,6 +210,7 @@ class Pult:
         """Alles, was vom MIDI-Geraet kommt: Tasten, Fader und Unbekanntes"""
         with self.sperre:
             dunkel = self.stufe() == "aus"
+            logging.debug("MIDI: %s", e)
             self._aktiv()
             self.test_farben = []                             # wer schon drueckt, soll den echten Stand sehen
             if self.zustand == VERBUNDEN and (self.live or self.learn):

@@ -1,7 +1,11 @@
 """Raum-Ansicht: Anmeldung mit PIN, Wiederverbinden, Speichern. Der Tracker ist nachgestellt."""
+import http.client
 import http.server
+import importlib.util
 import json
+import logging
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -11,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.modules.setdefault("rtmidi", mock.Mock())
-from pult import ansicht, konfig  # noqa: E402
+from pult import ansicht, bericht, konfig  # noqa: E402
 
 
 class Web(http.server.BaseHTTPRequestHandler):
@@ -206,12 +210,37 @@ class AnsichtTest(unittest.TestCase):
 
     def test_uhr_geht_nach_dem_tracker(self):
         """Ein Raspberry Pi ohne Internet hat nach dem Einstecken eine alte Uhrzeit"""
-        self.schritte(0, 1, 2)
-        self.assertIn("__dhUhr = 0;", self.f.codes[-1])
+        gesendet = lambda code: int(re.search(r"\}\)\((\d+)\);", code)[1]) / 1000
         self.t.uhr = 7200
-        self.schritte(10, 11)
-        self.assertAlmostEqual(self.a._uhr, 7_200_000, delta=2000)
-        self.assertIn(f"__dhUhr = {self.a._uhr};", self.f.codes[-1])
+        self.f.vorab = mock.Mock()
+        self.schritte(0, 1)
+        self.assertAlmostEqual(gesendet(self.f.vorab.call_args[0][0]), time.time() + 7200, delta=3)       # schon bevor die Seite laedt
+        self.assertAlmostEqual(gesendet(self.f.codes[-1]), time.time() + 7200, delta=3)
+        with mock.patch.object(ansicht.time, "time", return_value=time.time() + 90 * 86400):              # der Pi holt sich die Zeit aus dem Internet
+            self.t.uhr -= 90 * 86400                          # der nachgestellte Tracker nutzt dieselbe Uhr
+            self.schritte(2, 10, 11)
+        self.assertAlmostEqual(gesendet(self.f.codes[-1]), time.time() + 7200, delta=3)
+        self.t.uhr = 0                                                                                    # Uhr am Tracker-PC gestellt
+        self.schritte(20, 21)
+        self.assertAlmostEqual(gesendet(self.f.codes[-1]), time.time(), delta=3)
+
+    def test_skala(self):
+        self.c["skala"] = 125
+        self.schritte(0, 1)
+        self.assertIn("skala = 1.25;", self.f.codes[-1])                          # Fenster ohne eigenen Zoom: ueber die Seite
+        self.f.skala = mock.Mock()
+        self.c["skala"] = 80
+        self.schritte(2, 3)
+        self.f.skala.assert_called_once_with(0.8)
+        self.assertIn("skala = 1;", self.f.codes[-1])
+
+    def test_debug_zeigt_was_die_seite_zeigt(self):
+        self.schritte(0, 1)
+        self.assertNotIn(ansicht.LAGE, self.f.codes)
+        with self.assertLogs(level="DEBUG") as log:
+            self.schritte(10)
+        self.assertIn(ansicht.LAGE, self.f.codes)
+        self.assertTrue(any("Room view shows" in z for z in log.output))
 
     def test_api_auf_eigenem_port(self):
         """Weboberflaeche und API laufen getrennt: die PIN geht an die Weboberflaeche"""
@@ -259,6 +288,110 @@ class AnsichtTest(unittest.TestCase):
         self.assertEqual(ansicht.DE.keys(), ansicht.EN.keys())
 
 
+class Live(http.server.BaseHTTPRequestHandler):
+    """Wie der Tracker: ein endloser Strom aus JPEG-Bildern"""
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        self.server.gesehen.append((self.path, dict(self.headers)))
+        self.send_response(200)
+        if self.path.startswith("/api/preview"):
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=dhframe")
+            self.end_headers()
+            for n in range(3):
+                self.wfile.write(b"--dhframe\r\nContent-Length: 5\r\n\r\nBild%d\r\n" % n)
+                self.wfile.flush()
+                self.server.weiter.wait(5)
+            return
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", "5")
+        self.end_headers()
+        self.wfile.write(b"Seite")
+
+    def do_POST(self):
+        roh = self.rfile.read(int(self.headers["Content-Length"]))
+        self.server.gesehen.append((self.path, roh))
+        self.send_response(204)
+        self.end_headers()
+
+
+class Vermitteln(unittest.TestCase):
+    """linux/box/bild.py: Der Browser auf dem Pi (WebKit) nimmt Live-Bilder nur als gewoehnlichen Datenstrom"""
+    def setUp(self):
+        weg = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "linux", "box", "bild.py")
+        spec = importlib.util.spec_from_file_location("bild", weg)
+        self.bild = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.bild)
+        self.zeilen = []
+        self.bild.melden = self.zeilen.append
+        self.t = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Live)
+        self.t.gesehen, self.t.weiter = [], threading.Event()
+        self.v = self.bild.Vermittler()
+        for s in (self.t, self.v):
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+            self.addCleanup(s.server_close)
+            self.addCleanup(s.shutdown)
+        self.v.ziel = "127.0.0.1:%d" % self.t.server_address[1]
+
+    def frage(self, url, daten=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.v.server_address[1], timeout=5)
+        self.addCleanup(c.close)
+        c.request("GET" if daten is None else "POST", url, daten, {"X-DH-Token": "geheim"})
+        return c.getresponse()
+
+    def test_live_bild(self):
+        r = self.frage(f"http://{self.v.ziel}/api/preview?room=Saal&token=geheim")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "application/octet-stream"))
+        self.assertIn(b"Bild0", r.read1(1000))                                    # kommt sofort an, nicht erst am Ende
+        self.t.weiter.set()
+        self.assertIn(b"Bild2", r.read())
+        self.assertEqual((self.t.gesehen[0][0], self.t.gesehen[0][1]["X-DH-Token"], self.t.gesehen[0][1]["Host"]), ("/api/preview?room=Saal&token=geheim", "geheim", self.v.ziel))
+        self.assertNotIn("geheim", " ".join(self.zeilen))
+
+    def test_seite_und_befehle_bleiben_gleich(self):
+        r = self.frage(f"http://{self.v.ziel}/")
+        self.assertEqual((r.getheader("Content-Type"), r.read()), ("text/html", b"Seite"))
+        self.assertEqual(self.frage(f"http://{self.v.ziel}/api/onair", b"x" * 200_000).status, 204)
+        self.assertEqual(self.t.gesehen[-1], ("/api/onair", b"x" * 200_000))
+
+    def test_nur_zum_tracker(self):
+        self.assertEqual(self.frage("http://127.0.0.1:1/").status, 403)
+        self.assertEqual(self.frage("/").status, 403)
+        self.t.shutdown()
+        self.t.server_close()
+        self.assertEqual(self.frage(f"http://{self.v.ziel}/").status, 502)
+
+
+class Bericht(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.dict(os.environ, {"DIGIHUB_PULT_ORDNER": tempfile.mkdtemp(prefix="pult_bericht_")})
+        p.start()
+        self.addCleanup(p.stop)
+
+    @unittest.skipIf(konfig.MAC, "nicht in den echten Schluesselbund")
+    def test_nie_mit_geheimem(self):
+        konfig.speichern("10.0.0.1", 8100, "Pult", "schluessel-eins", 1)
+        konfig.speichern("10.0.0.2", 8100, "Pult", "schluessel-zwei", 2)
+        konfig.pin_speichern("471147", 2)
+        with open(os.path.join(konfig.ordner(), "pult.log"), "w", encoding="utf-8") as f:
+            f.write("Zeile schluessel-eins 471147 http://x/?desk=abc123&room=Saal X-DH-Token: tok999 wlan-geheim\n")
+        text = bericht.erstellen([*bericht.protokolle(), ("Extra", "schluessel-zwei")], ["wlan-geheim", None, ""], {"raum": "Saal"})
+        for g in ("schluessel-eins", "schluessel-zwei", "471147", "abc123", "tok999", "wlan-geheim"):
+            self.assertNotIn(g, text)
+        for da in ("10.0.0.1:8100", "room=Saal", "===== pult.log", '"raum": "Saal"', '"has_key": true'):
+            self.assertIn(da, text)
+
+    def test_debug_gilt_sofort(self):
+        wurzel = logging.getLogger()
+        self.addCleanup(wurzel.setLevel, wurzel.level)
+        konfig.debug_anwenden()
+        self.assertEqual((konfig.debug(), wurzel.level), (False, logging.INFO))
+        konfig.debug_setzen(True)
+        konfig.debug_anwenden()
+        self.assertEqual((konfig.debug(), wurzel.level), (True, logging.DEBUG))
+
+
 class Speichern(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="pult_ansicht_")
@@ -300,9 +433,9 @@ class Speichern(unittest.TestCase):
         self.assertEqual(konfig.pin(1), "")
 
     def test_wahl(self):
-        self.assertEqual(konfig.ansicht(), {"an": False, "schirm": None, "bedienen": False, "bild": {}})
+        self.assertEqual(konfig.ansicht(), {"an": False, "schirm": None, "bedienen": False, "skala": 100, "bild": {}})
         konfig.ansicht_setzen(an=True, schirm=1)
-        self.assertEqual(konfig.ansicht(), {"an": True, "schirm": 1, "bedienen": False, "bild": {}})
+        self.assertEqual(konfig.ansicht(), {"an": True, "schirm": 1, "bedienen": False, "skala": 100, "bild": {}})
 
     def test_bild_je_profil(self):
         konfig.ansicht_setzen(bild={"1": "Bühne"})
