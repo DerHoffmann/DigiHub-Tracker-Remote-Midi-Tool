@@ -159,7 +159,7 @@ class Ansicht:
     """Haelt die Ansicht am Laufen. laden() -> {"profil", "ip", "port", "pin", "bedienen", "deutsch"}, dazu "abgelehnt": Hinweis von abgelehnt()
     und "bild": Kamera fuer den Bildschirm, "" = automatisch; ohne "bild" bleibt die Wahl der Seite. "skala": Groesse in Prozent
     fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen. Wenn es das kann:
-    vorab(code) laeuft vor jeder Seite, skala(faktor) vergroessert wie der Zoom im Browser."""
+    vorab(code) laeuft vor jeder Seite, skala(faktor) vergroessert wie der Zoom im Browser, werte(an) zeigt im Debug-Modus die Messwerte (linux/box/werte.py)."""
 
     def __init__(self, fenster, laden, zu=None, einrichten=None, melden=lambda zustand, raum, bilder: None):
         """zu: bei Escape, None = laesst sich dort nicht schliessen. einrichten() -> Adressen der Seite zum Einrichten (Raspberry Pi)"""
@@ -169,7 +169,7 @@ class Ansicht:
         self._gezeigt = self._zugang = self._sitzung = None
         self._naechste = self._pruefen = 0.0
         self._ausfall, self._uhr = 0, None                    # Uhr des Trackers minus time.monotonic() in ms, None = noch unbekannt
-        self._skala = None
+        self._skala, self._werte = None, False
 
     def laufen(self, takt=1.0):
         while not self.ende.is_set():
@@ -207,6 +207,11 @@ class Ansicht:
         if skala != self._skala and hasattr(self.fenster, "skala"):
             self.fenster.skala(skala)
         self._skala = skala
+        if hasattr(self.fenster, "werte"):
+            debug = logging.getLogger().isEnabledFor(logging.DEBUG)
+            if debug != self._werte:
+                self.fenster.werte(debug)
+                self._werte = debug
         abgelehnt = c.get("abgelehnt")
         if abgelehnt and self._sitzung:                       # der Tracker will dieses Pult nicht: auch den Raum nicht mehr zeigen
             self.abmelden()
@@ -336,6 +341,9 @@ class Leitung:
 
     def skala(self, faktor):
         self._senden("skala", faktor)
+
+    def werte(self, an):
+        self._senden("werte", an)
 
     def js(self, code):
         self._senden("js", code)

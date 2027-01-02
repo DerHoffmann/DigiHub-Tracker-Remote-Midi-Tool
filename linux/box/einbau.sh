@@ -5,10 +5,14 @@ set -e
 H=$(cd "$(dirname "$0")" && pwd)
 Z=/usr/local/lib/digihub-box
 mkdir -p $Z /etc/NetworkManager/dnsmasq-shared.d
-install -m 644 "$H/starts.sh" "$H/fw.nft" "$H/bild.py" "$H/schirm.sh" $Z/
+install -m 644 "$H/starts.sh" "$H/fw.nft" "$H/bild.py" "$H/werte.py" "$H/schirm.sh" $Z/
 install -m 644 "$H/hotspot-dns.conf" /etc/NetworkManager/dnsmasq-shared.d/digihub.conf
 install -m 644 "$H"/digihub-*.service /etc/systemd/system/
 # address and QR code: before the login on the monitor and after the login in the terminal. The web interface writes both files
+# Wi-Fi without power saving: otherwise answers and live picture arrive in bursts
+mkdir -p /etc/NetworkManager/conf.d
+printf '[connection]\nwifi.powersave=2\n' > /etc/NetworkManager/conf.d/digihub-wlan.conf
+for k in /sys/class/net/wl*; do [ ! -e "$k" ] || iw dev "${k##*/}" set power_save off 2>/dev/null || true; done
 mkdir -p /etc/issue.d /etc/update-motd.d
 ln -sfn /run/digihub-web/issue /etc/issue.d/digihub.issue
 printf '#!/bin/sh\ncat /run/digihub-web/motd 2>/dev/null || true\n' > /etc/update-motd.d/90-digihub

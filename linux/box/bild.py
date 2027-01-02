@@ -1,5 +1,5 @@
 """Vollbild-Browser fuer die Raum-Ansicht am HDMI-Anschluss. Laeuft in cage, gesteuert vom Programm (pult/ansicht.py) ueber stdin und stdout:
-je Zeile {"tu": "seite" | "vorab" | "html" | "skala" | "js", "wert": ...}; nur auf "js" folgt eine Zeile {"wert": true | false | Text} oder {"fehler": "..."}
+je Zeile {"tu": "seite" | "vorab" | "html" | "skala" | "werte" | "js", "wert": ...}; nur auf "js" folgt eine Zeile {"wert": true | false | Text} oder {"fehler": "..."}
 Meldungen fuer das Protokoll gehen nach stderr, immer ohne den Teil der Adresse hinter dem ? (darin steht die Sitzung)."""
 import json
 import socket
@@ -8,6 +8,12 @@ import sys
 import threading
 import time
 import urllib.parse
+
+import werte
+
+# Zaehlt, was von den Live-Bildern wirklich angezeigt wird. -> [Anzahl, Breite, Hoehe]
+GEZEIGT = """(() => { if (!window.__dhZahl) { window.__dhZahl = [0, 0, 0]; document.addEventListener("load", e => { const b = e.target;
+  if (b.tagName === "IMG" && b.closest("#tr-pic")) window.__dhZahl = [window.__dhZahl[0] + 1, b.naturalWidth, b.naturalHeight]; }, true); } return JSON.stringify(window.__dhZahl); })()"""
 
 
 def melden(text):
@@ -22,6 +28,7 @@ class Vermittler(socketserver.ThreadingTCPServer):
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Weg)
+        self.strom = werte.Strom()
 
     def handle_error(self, *_):
         exc = sys.exc_info()[1]
@@ -70,23 +77,42 @@ class Weg(socketserver.BaseRequestHandler):
 
     def zurueck(self, z, s, pfad):
         zeilen, teil = self.kopf(z)
-        bild, neu = False, []
+        bild, trenn, neu = False, b"", []
         for f in zeilen[1:]:
             name = f.split(":")[0].strip().lower()
             if name in ("connection", "keep-alive"):
                 continue
             if name == "content-type" and "multipart/x-mixed-replace" in f.lower():
+                trenn = b"--" + f.partition("boundary=")[2].split(";")[0].strip(' "').encode("latin-1") + b"\r\n"
                 bild, f = True, "Content-Type: application/octet-stream"
             neu.append(f)
         if bild or " 200 " not in zeilen[0] + " ":
             melden(f"{pfad}: {zeilen[0]}")
         s.sendall("\r\n".join([zeilen[0], *neu, "Connection: close", "", ""]).encode("latin-1"))
-        menge, beginn = 0, time.monotonic()
+        menge, beginn, strom, schon = 0, time.monotonic(), self.server.strom, b""
+        if bild:
+            strom.neu()
         try:
             while teil or not menge:
                 if teil:
-                    s.sendall(teil)
+                    da = time.monotonic()
+                    if bild:
+                        strom.stueck(teil, da)
                     menge += len(teil)
+                    if schon:                                                             # dieser Anfang ist schon beim Browser
+                        n = min(len(schon), len(teil))
+                        if teil[:n] != schon[:n]:
+                            raise ConnectionError("unexpected separator")
+                        teil, schon = teil[n:], schon[n:]
+                    s.sendall(teil)
+                    if bild and strom.fertig():
+                        # WebKit gibt der Seite das letzte Stueck erst, wenn das naechste kommt: jedes Bild kaeme ein Bild zu spaet. Deshalb geht
+                        # die Trennzeile, mit der das naechste Bild beginnt, gleich hinterher
+                        time.sleep(0.004)
+                        s.sendall(trenn)
+                        schon = trenn
+                    if bild:
+                        strom.gewartet(time.monotonic() - da)
                 teil = z.recv(65536)
                 if not teil:
                     break
@@ -123,7 +149,18 @@ def main():
     w = Gtk.Window()
     w.set_decorated(False)
     w.fullscreen()
-    w.add(sicht)
+    flaeche, tafel = Gtk.Overlay(), Gtk.Label(xalign=0, selectable=False)                 # Messwerte im Debug-Modus, liegen ueber der Seite
+    flaeche.add(sicht)
+    tafel.set_halign(Gtk.Align.START)
+    tafel.set_valign(Gtk.Align.END)
+    tafel.set_no_show_all(True)
+    stil = Gtk.CssProvider()
+    stil.load_from_data(b"label { font-family: 'DejaVu Sans Mono', monospace; font-size: %dpx; color: #E6EAF0; background: rgba(0,0,0,.78); padding: 10px 14px; }"
+                        % max(11, min(28, (Gdk.Display.get_default().get_monitor(0).get_geometry().height if Gdk.Display.get_default().get_n_monitors() else 1080) // 64)))
+    tafel.get_style_context().add_provider(stil, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    flaeche.add_overlay(tafel)
+    flaeche.set_overlay_pass_through(tafel, True)
+    w.add(flaeche)
     w.connect("destroy", Gtk.main_quit)
     w.show_all()
     melden(f"WebKit {WebKit2.get_major_version()}.{WebKit2.get_minor_version()}.{WebKit2.get_micro_version()}")
@@ -138,6 +175,29 @@ def main():
         except GLib.Error as exc:
             antwort(fehler=exc.message)
 
+    def gezaehlt(s, ergebnis):
+        try:
+            messer.seite(*json.loads(s.evaluate_javascript_finish(ergebnis).to_string()))
+        except (GLib.Error, TypeError, ValueError):                                       # Seite laedt gerade
+            pass
+
+    def zeigen(text, _):
+        if messer.an.is_set():
+            tafel.set_text(text)
+            tafel.show()
+            sicht.evaluate_javascript(GEZEIGT, -1, None, None, None, gezaehlt)
+        return False
+
+    def gemessen(text, zahlen):                                                           # kommt aus einem eigenen Thread
+        nonlocal runde
+        runde += 1
+        if runde % 10 == 0:                                                               # fuer den Fehlerbericht
+            melden("values " + json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in zahlen.items()}))
+        GLib.idle_add(zeigen, text, zahlen)
+    runde = 0
+    messer = werte.Messer(vermittler.strom, lambda: vermittler.ziel, gemessen, sys.argv[1:] == ["de"])
+    messer.start()
+
     def tun(d):
         tu, wert = d["tu"], d["wert"]
         if tu == "seite":
@@ -151,6 +211,12 @@ def main():
             sicht.load_html(wert, None)
         elif tu == "skala":
             sicht.set_zoom_level(wert)
+        elif tu == "werte":
+            if wert:
+                messer.an.set()
+            else:
+                messer.an.clear()
+                tafel.hide()
         else:
             sicht.evaluate_javascript(wert, -1, None, None, None, fertig)
         return False

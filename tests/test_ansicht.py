@@ -320,6 +320,8 @@ class Vermitteln(unittest.TestCase):
     """linux/box/bild.py: Der Browser auf dem Pi (WebKit) nimmt Live-Bilder nur als gewoehnlichen Datenstrom"""
     def setUp(self):
         weg = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "linux", "box", "bild.py")
+        sys.path.insert(0, os.path.dirname(weg))                                  # bild.py holt sich von dort werte.py
+        self.addCleanup(sys.path.remove, os.path.dirname(weg))
         spec = importlib.util.spec_from_file_location("bild", weg)
         self.bild = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.bild)
@@ -348,6 +350,49 @@ class Vermitteln(unittest.TestCase):
         self.assertIn(b"Bild2", r.read())
         self.assertEqual((self.t.gesehen[0][0], self.t.gesehen[0][1]["X-DH-Token"], self.t.gesehen[0][1]["Host"]), ("/api/preview?room=Saal&token=geheim", "geheim", self.v.ziel))
         self.assertNotIn("geheim", " ".join(self.zeilen))
+
+    def test_bild_wartet_nicht_auf_das_naechste(self):
+        """Die Trennzeile geht voraus, der Strom bleibt aber Byte fuer Byte gleich"""
+        bild = b"--dh\r\nContent-Type: image/jpeg\r\nContent-Length: 50000\r\n\r\n" + b"x" * 50000 + b"\r\n"
+        weiter = threading.Event()
+
+        def senden(s, *_):
+            s.send_response(200)
+            s.send_header("Content-Type", "multipart/x-mixed-replace; boundary=dh")
+            s.end_headers()
+            s.wfile.write(bild)
+            weiter.wait(5)
+            for i in range(0, 2 * len(bild), 7001):
+                s.wfile.write((bild * 2)[i:i + 7001])
+        with mock.patch.object(Live, "do_GET", senden):
+            r = self.frage(f"http://{self.v.ziel}/api/preview")
+            self.assertEqual(r.read(len(bild) + 6), bild + b"--dh\r\n")
+            weiter.set()
+            self.assertEqual(b"--dh\r\n" + r.read(), bild * 2 + b"--dh\r\n")
+
+    def test_bilder_werden_gezaehlt(self):
+        s = self.bild.werte.Strom()
+        bild = b"--dhframe\r\nContent-Type: image/jpeg\r\nContent-Length: 1000\r\n\r\n" + b"x" * 1000 + b"\r\n"
+        s.beginn = 100.0
+        self.assertEqual(s.stand(100.0), {})
+        strom, jetzt = bild * 40, 100.0                                           # 8 Bilder/s, zerteilt an beliebigen Stellen
+        for i in range(0, len(strom), 333):
+            s.stueck(strom[i:i + 333], jetzt + i // len(bild) * 0.125)
+        w = s.stand(105.0)
+        self.assertEqual((len(s.bilder), round(w["fps"]), w["kb"]), (40, 8, 1.0))
+        self.assertLess(w["luecke"], 0.2)
+
+    def test_netz_oder_geraet(self):
+        """Woran es liegt: lange unterwegs = Netz; schnell da, aber nicht gezeigt = Geraet; sonst schickt der Tracker nicht mehr"""
+        gut = {"fps": 8.0, "gezeigt": 8.0, "unterwegs": 0.1, "luecke": 0.13, "alter": 0.1, "cpu": 40, "kern": 60, "mbit": 9.0, "kb": 140, "ping": 3, "ping_max": 5, "wlan": True, "karte": "wlan0"}
+        u = self.bild.werte.urteil
+        for anders, wort in (({}, "Tracker schickt 8"), ({"fps": 2.4, "gezeigt": 2.4, "unterwegs": 0.97}, "Bremse: WLAN"), ({"gezeigt": 4.0}, "Bremse: dieses"),
+                             ({"cpu": 97, "unterwegs": 0.9}, "Bremse: dieses"), ({"luecke": 0.9, "ping_max": 400}, "Aussetzer"), ({"luecke": 0.9}, "ungleich"), ({"alter": 6}, "Seit 6 s")):
+            self.assertIn(wort, u({**gut, **anders}))
+            self.assertTrue(u({**gut, **anders}, False))
+        self.assertIn("kein Live-Bild", u({"cpu": 5}))
+        for deutsch in (True, False):
+            self.assertIn("nicht messbar" if deutsch else "not available", self.bild.werte.zeilen(gut, deutsch))
 
     def test_seite_und_befehle_bleiben_gleich(self):
         r = self.frage(f"http://{self.v.ziel}/")

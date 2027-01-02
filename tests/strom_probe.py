@@ -44,6 +44,7 @@ def senden(tu, wert):
 
 senden("vorab", "window.vorab = 1")
 senden("skala", 1.5)
+senden("werte", True)
 senden("seite", f"http://127.0.0.1:{t.server_port}/?desk=x&room=Saal#tablet")
 d = {}
 for _ in range(20):
