@@ -351,6 +351,12 @@ class Vermitteln(unittest.TestCase):
         self.assertEqual((self.t.gesehen[0][0], self.t.gesehen[0][1]["X-DH-Token"], self.t.gesehen[0][1]["Host"]), ("/api/preview?room=Saal&token=geheim&height=720", "geheim", self.v.ziel))
         self.assertNotIn("geheim", " ".join(self.zeilen))
 
+    def test_grafikchip(self):
+        """GTK nennt die Art nicht, dann ergaenzen; nennt es sie eines Tages selbst, bleibt sie"""
+        self.assertEqual(self.bild.mit_es2([0x3033, 4, 0x3024, 1]), [0x3040, 4, 0x3033, 4, 0x3024, 1])
+        self.assertEqual(self.bild.mit_es2([0x3040, 8, 0x3024, 1]), [0x3040, 8, 0x3024, 1])
+        self.assertEqual(self.bild.mit_es2([0x3033, 0x3040]), [0x3040, 4, 0x3033, 0x3040])          # der Wert zaehlt nicht als Name
+
     def test_bild_wartet_nicht_auf_das_naechste(self):
         """Die Trennzeile geht voraus, der Strom bleibt aber Byte fuer Byte gleich"""
         bild = b"--dh\r\nContent-Type: image/jpeg\r\nContent-Length: 50000\r\n\r\n" + b"x" * 50000 + b"\r\n"
@@ -444,7 +450,7 @@ class Vermitteln(unittest.TestCase):
         """Woran es liegt: lange unterwegs = Netz; schnell da, aber nicht gezeigt = Geraet; sonst schickt der Tracker nicht mehr"""
         gut = {"fps": 8.0, "gezeigt": 8.0, "unterwegs": 0.1, "luecke": 0.13, "alter": 0.1, "cpu": 40, "kern": 60, "mbit": 9.0, "kb": 140, "ping": 3, "ping_max": 5, "wlan": True, "karte": "wlan0"}
         u = self.bild.werte.urteil
-        for anders, wort in (({}, "Tracker schickt 8"), ({"fps": 2.4, "gezeigt": 2.4, "unterwegs": 0.97}, "Bremse: WLAN"), ({"gezeigt": 4.0}, "Bremse: dieses"),
+        for anders, wort in (({}, "Tracker schickt 8"), ({"fps": 2.4, "gezeigt": 2.4, "unterwegs": 0.97}, "Bremse: WLAN"), ({"gezeigt": 4.0}, "Bremse: dieses"), ({"gezeigt": 4.0, "gedrosselt": True}, "Netzteil"),
                              ({"cpu": 97, "unterwegs": 0.9}, "Bremse: dieses"), ({"luecke": 0.9, "ping_max": 400}, "Aussetzer"), ({"luecke": 0.9}, "ungleich"), ({"alter": 6}, "Seit 6 s")):
             self.assertIn(wort, u({**gut, **anders}))
             self.assertTrue(u({**gut, **anders}, False))

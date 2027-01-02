@@ -138,6 +138,8 @@ def urteil(w, deutsch=True):
     if w["unterwegs"] > LANGSAM and not pi:
         return t(f"Bremse: {netz}. Die Bilder sind zu lange unterwegs.", f"Limit: {netz}. The pictures take too long to arrive.")
     if pi and w["unterwegs"] > LANGSAM or w.get("gezeigt") is not None and w["gezeigt"] < 0.8 * w["fps"] - 0.2:
+        if w.get("gedrosselt") or w.get("spannung"):
+            return t("Bremse: das Netzteil ist zu schwach, das Gerät läuft deshalb langsamer.", "Limit: the power supply is too weak, so the device runs slower.")
         return t("Bremse: dieses Gerät. Es kommt mit dem Anzeigen nicht nach.", "Limit: this device. It cannot display the pictures fast enough.")
     if w["luecke"] > max(0.4, 3 / max(w["fps"], 0.1)):
         if w.get("ping_max", 0) > 150:
@@ -258,6 +260,7 @@ def zeilen(w, deutsch=True):
     gpu = f"{z(w['gpu'])} %" if "gpu" in w else t("Auslastung ", "load ") + nicht
     gpu += f"  {w['gpu_mhz']} MHz" if "gpu_mhz" in w else ""
     gpu += f"  {t('Bildspeicher', 'picture memory')} {w['bildspeicher']} / {w['bildspeicher_alle']} MB" if "bildspeicher" in w else ""
+    gpu += "" if w.get("chip") is None else t("  zeichnet mit", "  in use") if w["chip"] else t("  AUS, der Prozessor zeichnet", "  OFF, the processor draws")
     out.append(("GPU", gpu))
     if "karte" in w:
         netz = t("WLAN", "Wi-Fi") + (f" {'5' if w['mhz'] > 4000 else '2,4' if deutsch else '2.4'} GHz" if "mhz" in w else "") if w["wlan"] else t("Kabel", "Cable")
@@ -285,6 +288,7 @@ class Messer(threading.Thread):
         super().__init__(daemon=True)
         self.guete = guete
         self.strom, self.ziel, self.zeigen, self.deutsch = strom, ziel, zeigen, deutsch
+        self.chip = None                                      # zeichnet der Grafikchip? Setzt bild.py
         self.an, self._seite = threading.Event(), collections.deque(maxlen=8)
 
     def seite(self, zahl, breite, hoehe):
@@ -302,7 +306,7 @@ class Messer(threading.Thread):
 
     def messen(self, geraet):
         ip, _, port = self.ziel().partition(":")
-        return {**geraet.lesen(ip, int(port or 80)), **self.strom.stand(time.monotonic()), **self.gezeigt(), "wahl": self.guete.wahl, "ist": self.guete.ist}
+        return {**geraet.lesen(ip, int(port or 80)), **self.strom.stand(time.monotonic()), **self.gezeigt(), "wahl": self.guete.wahl, "ist": self.guete.ist, "chip": self.chip}
 
     def run(self):
         geraet = None

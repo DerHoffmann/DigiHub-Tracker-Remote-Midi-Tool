@@ -62,7 +62,7 @@ LINUX = (("Services", ("systemctl", "status", "--no-pager", "-l", "-n", "0", "di
          ("USB", ("lsusb",)), ("Clock", ("timedatectl",)), ("Memory", ("free", "-m")), ("Storage", ("df", "-h", "/")), ("Programs", ("ps", "-eo", "pid,pcpu,pmem,rss,etime,comm", "--sort=-pcpu")),
          ("Power", ("vcgencmd", "get_throttled")), ("Screens", ("sh", "-c", "head -n 3 /sys/class/drm/card*-*/status /sys/class/drm/card*-*/modes")),
          ("System messages", ("journalctl", "--no-pager", "-b", "-p", "warning", "-n", "300")),
-         ("Log", ("journalctl", "--no-pager", "-b", "-o", "short-iso-precise", "-n", "8000", "-u", "digihub-pult", "-u", "digihub-box", "-u", "digihub-schirm", "-u", "digihub-update", "-u", "digihub-schirm-einbau")))
+         ("Log", ("journalctl", "--no-pager", "-b", "-o", "short-iso-precise", "-n", "8000", *(f"_SYSTEMD_UNIT=digihub-{d}.service" for d in ("pult", "box", "schirm", "update", "schirm-einbau")), "_COMM=cage", "_COMM=python3", "_COMM=digihub-pult", "_COMM=WebKitWebProces")))
 
 
 def linux(lauf):

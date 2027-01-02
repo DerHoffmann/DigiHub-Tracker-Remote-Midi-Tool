@@ -1,10 +1,13 @@
 """Vollbild-Browser fuer die Raum-Ansicht am HDMI-Anschluss. Laeuft in cage, gesteuert vom Programm (pult/ansicht.py) ueber stdin und stdout:
 je Zeile {"tu": "seite" | "vorab" | "html" | "skala" | "guete" | "werte" | "js", "wert": ...}; nur auf "js" folgt eine Zeile {"wert": true | false | Text} oder {"fehler": "..."}
 Meldungen fuer das Protokoll gehen nach stderr, immer ohne den Teil der Adresse hinter dem ? (darin steht die Sitzung)."""
+import ctypes
 import json
+import os
 import socket
 import socketserver
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -165,7 +168,42 @@ class Weg(socketserver.BaseRequestHandler):
                 melden(f"{pfad}: ended after {time.monotonic() - beginn:.0f} s, {menge // 1000} kB")
 
 
+EGL_NONE, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT = 0x3038, 0x3040, 4
+OHNE = os.path.join(tempfile.gettempdir(), "digihub-ohne-grafik")          # bis zum naechsten Start des Geraets, siehe abgestuerzt()
+
+
+def mit_es2(werte_):
+    """Liste fuer eglChooseConfig (Paare, am Ende EGL_NONE), ergaenzt um die Angabe, die GTK 3 vergisst"""
+    paare = list(werte_)
+    return paare if EGL_RENDERABLE_TYPE in paare[::2] else [EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, *paare]
+
+
+def grafikchip():
+    """GTK 3 fragt unter Wayland nach Bildformaten, ohne zu sagen, wofuer. Das heisst dann OpenGL ES 1, und das gibt es auf dem Pi nicht mehr: GTK findet
+    nichts, und WebKit zeichnet alles mit dem Prozessor. Behoben in GTK (Commit 386e7cb0), aber noch in keiner Version; siehe raspberrypi/trixie-feedback 132.
+    Muss vor GTK laufen. libepoxy ruft EGL ueber einen Zeiger auf, den wir auf unsere Funktion stellen. GDK_GL: Ein Pi 3 kann nur OpenGL ES 2."""
+    if os.path.exists(OHNE):
+        return melden("drawing without the graphics chip, the page had stopped with it")
+    os.environ.setdefault("GDK_GL", "gles")
+    art = ctypes.CFUNCTYPE(ctypes.c_uint, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_int))
+    try:
+        echt = art(("eglChooseConfig", ctypes.CDLL("libEGL.so.1")))
+        zeiger = ctypes.c_void_p.in_dll(ctypes.CDLL("libepoxy.so.0"), "epoxy_eglChooseConfig")
+    except (OSError, AttributeError, ValueError) as exc:
+        return melden(f"graphics chip: {exc}")
+
+    def waehlen(anzeige, liste, aus, platz, anzahl):
+        alt = []
+        while liste and liste[len(alt)] != EGL_NONE:
+            alt += [liste[len(alt)], liste[len(alt) + 1]]
+        neu = [*mit_es2(alt), EGL_NONE]
+        return echt(anzeige, (ctypes.c_int * len(neu))(*neu), aus, platz, anzahl)
+    grafikchip.halten = art(waehlen)                                                      # sonst raeumt Python die Funktion weg
+    zeiger.value = ctypes.cast(grafikchip.halten, ctypes.c_void_p).value
+
+
 def main():
+    grafikchip()
     import gi
     gi.require_version("Gdk", "3.0")
     gi.require_version("Gtk", "3.0")
@@ -183,6 +221,8 @@ def main():
 
     def abgestuerzt(_, grund):                                                            # systemd startet neu
         melden(f"page stopped: {grund.value_nick}")
+        if messer.chip and grund == WebKit2.WebProcessTerminationReason.CRASHED:          # lieber langsam als gar kein Bild
+            open(OHNE, "w").close()
         Gtk.main_quit()
 
     def nicht_geladen(_sicht, _art, adresse, fehler):                                     # keine Fehlerseite, das Programm zeigt den Hinweis
@@ -244,6 +284,13 @@ def main():
         GLib.idle_add(zeigen, text, zahlen)
     runde = 0
     messer = werte.Messer(vermittler.strom, vermittler.guete, lambda: vermittler.ziel, gemessen, sys.argv[1:] == ["de"])
+    try:                                                                                  # dieselbe Probe wie in WebKit
+        w.get_window().create_gl_context().realize()
+        messer.chip = not os.path.exists(OHNE)
+    except GLib.Error as exc:
+        messer.chip = False
+        melden(f"graphics chip: {exc.message}")
+    melden("drawing with the " + ("graphics chip" if messer.chip else "processor"))
     messer.start()
     vermittler.gezeigt = messer.gezeigt
     GLib.timeout_add(1000, zaehlen)
