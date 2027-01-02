@@ -83,6 +83,49 @@ class Strom:
                 "luecke": max([b - a for a, b in zip(zeiten, zeiten[1:])] or [0.0]), "alter": jetzt - alle[-1][0]}
 
 
+class Guete:
+    """Groesse des Live-Bildes wie die automatische Qualitaet bei YouTube: schnell kleiner, wenn es klemmt, und erst nach einer ruhigen Zeit wieder groesser.
+    Der Tracker muss mehrere Groessen koennen, dann nennt er sie im Kopf der Antwort (bild.py). Sonst bleibt alles, wie es ist"""
+    STUFEN = (480, 720, 1080)
+    MEHR = 2.0                 # so viel groesser wird ein Bild je Stufe ungefaehr
+    RUHE_S, RUHE_MAX_S = 10.0, 300.0
+
+    def __init__(self):
+        self.wahl, self.hoehe, self.ist = 0, 720, None        # wahl: 0 = automatisch. ist: was der Tracker zuletzt schickte, None = er kann nur eine Groesse
+        self._seit = self._ruhig = self._hoch = self._geprueft = 0.0
+        self._ruhe, self._schlecht = self.RUHE_S, 0
+
+    def waehlen(self, hoehe):
+        self.wahl = hoehe if hoehe in self.STUFEN else 0
+        if self.wahl:
+            self.hoehe = self.wahl
+
+    def begonnen(self, ist, jetzt):
+        """Ein Strom faengt an"""
+        self.ist, self._seit, self._ruhig, self._schlecht = ist, jetzt, jetzt, 0
+
+    def pruefen(self, w, gezeigt, jetzt):
+        """Nach jedem Bild. w: Werte aus Strom.stand(), gezeigt: Bilder/s auf dem Bildschirm oder None. Aendert hoehe"""
+        if self.wahl or self.ist is None or not w or jetzt - self._geprueft < 1 or jetzt - self._seit < 3:
+            return
+        self._geprueft, i = jetzt, self.STUFEN.index(self.hoehe)
+        lahm = gezeigt is not None and jetzt - self._seit > 8 and gezeigt < 0.75 * w["fps"] - 0.2
+        if w["unterwegs"] > LANGSAM or w["luecke"] > 1.2 or lahm:
+            self._ruhig, self._schlecht = jetzt, self._schlecht + 1
+            if i and self._schlecht >= 2:
+                if self._hoch and jetzt - self._hoch < 30:    # eben erst groesser geworden und gleich gescheitert: beim naechsten Mal laenger warten
+                    self._ruhe = min(self.RUHE_MAX_S, self._ruhe * 2)
+                self.hoehe, self._hoch = self.STUFEN[i - 1], 0.0
+            return
+        self._schlecht = 0
+        if self._hoch and jetzt - self._hoch > 60:
+            self._ruhe, self._hoch = self.RUHE_S, 0.0
+        if w["unterwegs"] * self.MEHR > 0.75 * LANGSAM:       # geht gerade so, das naechste waere zu viel
+            self._ruhig = jetzt
+        elif i + 1 < len(self.STUFEN) and self.ist >= self.hoehe and jetzt - self._ruhig >= self._ruhe:          # liefert er weniger als gewuenscht, gibt es nicht mehr
+            self.hoehe, self._hoch = self.STUFEN[i + 1], jetzt
+
+
 def urteil(w, deutsch=True):
     """Woran es liegt, in einem Satz. w: Werte aus Strom.stand() und Geraet.lesen()"""
     def t(de, en):
@@ -225,6 +268,8 @@ def zeilen(w, deutsch=True):
         out.append((t("Netz", "Network"), netz))
     if "fps" in w:
         bild = f"MJPEG  {w['breite']}x{w['hoehe']}" if w.get("breite") else "MJPEG"
+        if "wahl" in w:
+            bild += "  " + (t("Größe fest vom Tracker", "size fixed by the tracker") if w["ist"] is None else t("automatisch", "automatic") if not w["wahl"] else t("fest", "fixed"))
         out.append(("Stream", f"{bild}  {z(w['mbit'], 1)} Mbit/s  {z(w['kb'])} kB/{t('Bild', 'picture')}"))
         text = f"{t('empfangen', 'received')} {z(w['fps'], 1)}/s"
         text += f"  {t('gezeigt', 'shown')} {z(w['gezeigt'], 1)}/s" if w.get("gezeigt") is not None else ""
@@ -236,8 +281,9 @@ def zeilen(w, deutsch=True):
 class Messer(threading.Thread):
     """Misst jede Sekunde, solange der Debug-Modus an ist. ziel() -> "ip:port" des Trackers, zeigen(text, w) in der Oberflaeche"""
 
-    def __init__(self, strom, ziel, zeigen, deutsch):
+    def __init__(self, strom, guete, ziel, zeigen, deutsch):
         super().__init__(daemon=True)
+        self.guete = guete
         self.strom, self.ziel, self.zeigen, self.deutsch = strom, ziel, zeigen, deutsch
         self.an, self._seite = threading.Event(), collections.deque(maxlen=8)
 
@@ -247,14 +293,16 @@ class Messer(threading.Thread):
             self._seite.clear()
         self._seite.append((time.monotonic(), zahl, breite, hoehe))
 
+    def gezeigt(self):
+        """-> {} oder Bilder/s auf dem Bildschirm und Groesse des letzten"""
+        seite = [s for s in list(self._seite) if s[0] > time.monotonic() - FENSTER_S - 1.5]
+        if len(seite) < 2 or seite[-1][0] <= seite[0][0]:
+            return {}
+        return {"gezeigt": (seite[-1][1] - seite[0][1]) / (seite[-1][0] - seite[0][0]), "breite": seite[-1][2], "hoehe": seite[-1][3]}
+
     def messen(self, geraet):
         ip, _, port = self.ziel().partition(":")
-        w, seite, jetzt = geraet.lesen(ip, int(port or 80)), list(self._seite), time.monotonic()
-        w.update(self.strom.stand(jetzt))
-        seite = [s for s in seite if s[0] > jetzt - FENSTER_S - 1.5]
-        if len(seite) > 1 and seite[-1][0] > seite[0][0]:
-            w.update(gezeigt=(seite[-1][1] - seite[0][1]) / (seite[-1][0] - seite[0][0]), breite=seite[-1][2], hoehe=seite[-1][3])
-        return w
+        return {**geraet.lesen(ip, int(port or 80)), **self.strom.stand(time.monotonic()), **self.gezeigt(), "wahl": self.guete.wahl, "ist": self.guete.ist}
 
     def run(self):
         geraet = None

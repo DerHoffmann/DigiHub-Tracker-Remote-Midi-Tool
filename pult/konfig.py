@@ -9,6 +9,7 @@ import sys
 WINDOWS, MAC = sys.platform.startswith("win"), sys.platform == "darwin"
 PROFILE = (1, 2)
 SKALA = (50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200)          # Groesse der Raum-Ansicht in Prozent
+GUETE = (0, 480, 720, 1080)
 
 
 def ordner():
@@ -138,10 +139,10 @@ def pin_speichern(neu, profil=None):
 
 
 def ansicht():
-    """Raum-Ansicht: {"an", "schirm": Nummer des Bildschirms ab 0, "bedienen": darf man dort auch schalten, "bild": {Profil: Kamera, die der Bildschirm zeigt}, "skala": Groesse in Prozent}"""
+    """Raum-Ansicht: {"an", "schirm": Nummer des Bildschirms ab 0, "bedienen": darf man dort auch schalten, "bild": {Profil: Kamera, die der Bildschirm zeigt}, "skala": Groesse in Prozent, "guete": Hoehe des Live-Bildes, 0 = automatisch}"""
     d = _lesen("ansicht.json")
     schirm, bild = d.get("schirm"), d.get("bild")
-    return {"an": d.get("an") is True, "schirm": schirm if type(schirm) is int and schirm >= 0 else None, "bedienen": d.get("bedienen") is True, "skala": d["skala"] if d.get("skala") in SKALA else 100,
+    return {"an": d.get("an") is True, "schirm": schirm if type(schirm) is int and schirm >= 0 else None, "bedienen": d.get("bedienen") is True, "skala": d["skala"] if d.get("skala") in SKALA else 100, "guete": d["guete"] if d.get("guete") in GUETE else 0,
             "bild": {n: k for n, k in bild.items() if isinstance(k, str) and k} if isinstance(bild, dict) else {}}
 
 

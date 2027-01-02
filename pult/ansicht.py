@@ -159,7 +159,7 @@ class Ansicht:
     """Haelt die Ansicht am Laufen. laden() -> {"profil", "ip", "port", "pin", "bedienen", "deutsch"}, dazu "abgelehnt": Hinweis von abgelehnt()
     und "bild": Kamera fuer den Bildschirm, "" = automatisch; ohne "bild" bleibt die Wahl der Seite. "skala": Groesse in Prozent
     fenster braucht seite(url), html(text) und js(code) -> Antwort. js darf OSError oder RuntimeError werfen. Wenn es das kann:
-    vorab(code) laeuft vor jeder Seite, skala(faktor) vergroessert wie der Zoom im Browser, werte(an) zeigt im Debug-Modus die Messwerte (linux/box/werte.py)."""
+    vorab(code) laeuft vor jeder Seite, skala(faktor) vergroessert wie der Zoom im Browser, guete(hoehe) stellt die Groesse des Live-Bildes ein (0 = automatisch), werte(an) zeigt im Debug-Modus die Messwerte (linux/box/werte.py)."""
 
     def __init__(self, fenster, laden, zu=None, einrichten=None, melden=lambda zustand, raum, bilder: None):
         """zu: bei Escape, None = laesst sich dort nicht schliessen. einrichten() -> Adressen der Seite zum Einrichten (Raspberry Pi)"""
@@ -169,7 +169,7 @@ class Ansicht:
         self._gezeigt = self._zugang = self._sitzung = None
         self._naechste = self._pruefen = 0.0
         self._ausfall, self._uhr = 0, None                    # Uhr des Trackers minus time.monotonic() in ms, None = noch unbekannt
-        self._skala, self._werte = None, False
+        self._skala, self._werte, self._guete = None, False, 0
 
     def laufen(self, takt=1.0):
         while not self.ende.is_set():
@@ -207,6 +207,9 @@ class Ansicht:
         if skala != self._skala and hasattr(self.fenster, "skala"):
             self.fenster.skala(skala)
         self._skala = skala
+        if c.get("guete", 0) != self._guete and hasattr(self.fenster, "guete"):
+            self._guete = c["guete"]
+            self.fenster.guete(self._guete)
         if hasattr(self.fenster, "werte"):
             debug = logging.getLogger().isEnabledFor(logging.DEBUG)
             if debug != self._werte:
@@ -342,6 +345,9 @@ class Leitung:
     def skala(self, faktor):
         self._senden("skala", faktor)
 
+    def guete(self, hoehe):
+        self._senden("guete", hoehe)
+
     def werte(self, an):
         self._senden("werte", an)
 
@@ -383,7 +389,7 @@ def am_hdmi(befehl=("/usr/bin/python3", BILD)):
         konfig.debug_anwenden()
         if konfig.deutsch_ohne_fenster() != deutsch:          # der Browser nimmt die Sprache nur beim Start an, systemd startet neu
             a.ende.set()
-        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": wahl["bedienen"], "skala": wahl["skala"], "bild": konfig.bild(c["profil"]), "deutsch": deutsch, "abgelehnt": abgelehnt(pult_stand())}
+        return {**c, "pin": konfig.pin(c["profil"]), "bedienen": wahl["bedienen"], "skala": wahl["skala"], "guete": wahl["guete"], "bild": konfig.bild(c["profil"]), "deutsch": deutsch, "abgelehnt": abgelehnt(pult_stand())}
 
     def melden(zustand, raum, bilder):
         with open(STAND + ".tmp", "w", encoding="utf-8") as f:

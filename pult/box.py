@@ -538,7 +538,7 @@ class Box:
 
     def schirm_stand(self):
         a = konfig.ansicht()
-        d = {"an": a["an"], "bedienen": a["bedienen"], "skala": a["skala"], "skalen": konfig.SKALA, "hat_pin": bool(konfig.pin()), "zustand": "", "raum": "", "bild": konfig.bild(konfig.laden()["profil"]), "bilder": []}
+        d = {"an": a["an"], "bedienen": a["bedienen"], "skala": a["skala"], "skalen": konfig.SKALA, "guete": a["guete"], "gueten": konfig.GUETE, "hat_pin": bool(konfig.pin()), "zustand": "", "raum": "", "bild": konfig.bild(konfig.laden()["profil"]), "bilder": []}
         if not a["an"]:
             return d
         if not schirm_da():
@@ -559,6 +559,8 @@ class Box:
         neu = {"an": an, **({"bedienen": d["bedienen"] is True} if "bedienen" in d else {})}
         if d.get("skala") in konfig.SKALA:
             neu["skala"] = d["skala"]
+        if d.get("guete") in konfig.GUETE and type(d["guete"]) is int:
+            neu["guete"] = d["guete"]
         if isinstance(d.get("bild"), str) and len(d["bild"]) <= 200:
             neu["bild"] = {**konfig.ansicht()["bild"], str(konfig.laden()["profil"]): d["bild"]}
         einrichten.ansicht_setzen(**neu)

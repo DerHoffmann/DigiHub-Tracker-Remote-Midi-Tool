@@ -1,5 +1,5 @@
 """Vollbild-Browser fuer die Raum-Ansicht am HDMI-Anschluss. Laeuft in cage, gesteuert vom Programm (pult/ansicht.py) ueber stdin und stdout:
-je Zeile {"tu": "seite" | "vorab" | "html" | "skala" | "werte" | "js", "wert": ...}; nur auf "js" folgt eine Zeile {"wert": true | false | Text} oder {"fehler": "..."}
+je Zeile {"tu": "seite" | "vorab" | "html" | "skala" | "guete" | "werte" | "js", "wert": ...}; nur auf "js" folgt eine Zeile {"wert": true | false | Text} oder {"fehler": "..."}
 Meldungen fuer das Protokoll gehen nach stderr, immer ohne den Teil der Adresse hinter dem ? (darin steht die Sitzung)."""
 import json
 import socket
@@ -28,7 +28,7 @@ class Vermittler(socketserver.ThreadingTCPServer):
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Weg)
-        self.strom = werte.Strom()
+        self.strom, self.guete, self.gezeigt = werte.Strom(), werte.Guete(), lambda: {}
 
     def handle_error(self, *_):
         exc = sys.exc_info()[1]
@@ -57,15 +57,20 @@ class Weg(socketserver.BaseRequestHandler):
         u = urllib.parse.urlsplit(url)
         if u.scheme != "http" or not self.server.ziel or u.netloc != self.server.ziel:
             return s.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        felder = [f for f in zeilen[1:] if f.split(":")[0].strip().lower() not in ("connection", "proxy-connection", "keep-alive", "proxy-authorization")]
+
+        def verbinden(zeit=10):
+            z = socket.create_connection((u.hostname, u.port or 80), timeout=zeit)
+            z.settimeout(60)
+            frage = u.query + (f"&height={self.server.guete.hoehe}" if u.path == "/api/preview" else "")          # gewuenschte Groesse, ein aelterer Tracker beachtet das nicht
+            z.sendall("\r\n".join([f"{art} {u.path or '/'}{'?' + frage if frage else ''} HTTP/1.1", *felder, "Connection: close", "", ""]).encode("latin-1") + rest)
+            return z
         try:
-            z = socket.create_connection((u.hostname, u.port or 80), timeout=10)
+            z = verbinden()
         except OSError as exc:
             melden(f"{u.path}: {exc}")
             return s.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         with z:
-            z.settimeout(60)
-            felder = [f for f in zeilen[1:] if f.split(":")[0].strip().lower() not in ("connection", "proxy-connection", "keep-alive", "proxy-authorization")]
-            z.sendall("\r\n".join([f"{art} {u.path or '/'}{'?' + u.query if u.query else ''} HTTP/1.1", *felder, "Connection: close", "", ""]).encode("latin-1") + rest)
             offen = next((int(f.split(":")[1]) for f in felder if f.lower().startswith("content-length:")), 0) - len(rest)
             while offen > 0:
                 teil = s.recv(min(65536, offen))
@@ -73,9 +78,32 @@ class Weg(socketserver.BaseRequestHandler):
                     return
                 z.sendall(teil)
                 offen -= len(teil)
-            self.zurueck(z, s, u.path)
+            self.zurueck(z, s, u.path, verbinden)
 
-    def zurueck(self, z, s, pfad):
+    def andere_groesse(self, verbinden):
+        """Der Browser merkt davon nichts: Sein Strom geht mit den Bildern der neuen Verbindung weiter. -> (Verbindung, Anfang, Hoehe) oder None"""
+        z = None
+        try:
+            z = verbinden(4)
+            z.settimeout(5)
+            zeilen, teil = self.kopf(z)
+            hoehe = self.hoehe(zeilen)
+            if " 200 " in zeilen[0] + " " and hoehe:
+                z.settimeout(60)
+                return z, teil, hoehe
+            melden(f"other size: {zeilen[0]}")
+        except OSError as exc:
+            melden(f"other size: {exc}")
+        if z:
+            z.close()
+        return None
+
+    @staticmethod
+    def hoehe(zeilen):
+        """Ein Tracker, der mehrere Groessen kann, nennt hier die gelieferte"""
+        return next((int(f.split(":")[1]) for f in zeilen[1:] if f.lower().startswith("x-dh-height:") and f.split(":")[1].strip().isdigit()), None)
+
+    def zurueck(self, z, s, pfad, verbinden):
         zeilen, teil = self.kopf(z)
         bild, trenn, neu = False, b"", []
         for f in zeilen[1:]:
@@ -90,10 +118,13 @@ class Weg(socketserver.BaseRequestHandler):
             melden(f"{pfad}: {zeilen[0]}")
         s.sendall("\r\n".join([zeilen[0], *neu, "Connection: close", "", ""]).encode("latin-1"))
         menge, beginn, strom, schon = 0, time.monotonic(), self.server.strom, b""
+        guete, erste, versuch = self.server.guete, z, 0.0
         if bild:
             strom.neu()
+            gewuenscht = guete.hoehe
+            guete.begonnen(self.hoehe(zeilen), time.monotonic())
         try:
-            while teil or not menge:
+            while True:
                 if teil:
                     da = time.monotonic()
                     if bild:
@@ -111,12 +142,25 @@ class Weg(socketserver.BaseRequestHandler):
                         time.sleep(0.004)
                         s.sendall(trenn)
                         schon = trenn
+                        guete.pruefen(strom.stand(da), self.server.gezeigt().get("gezeigt"), da)
+                        if guete.hoehe != gewuenscht and guete.ist is not None and da >= versuch:
+                            neue = self.andere_groesse(verbinden)
+                            if neue:
+                                melden(f"{pfad}: {gewuenscht}p -> {guete.hoehe}p")
+                                z.close()
+                                z, teil, gewuenscht = neue[0], neue[1], guete.hoehe
+                                strom.neu()
+                                guete.begonnen(neue[2], time.monotonic())
+                                continue
+                            versuch = time.monotonic() + 30
                     if bild:
                         strom.gewartet(time.monotonic() - da)
                 teil = z.recv(65536)
                 if not teil:
                     break
         finally:
+            if z is not erste:
+                z.close()
             if bild:
                 melden(f"{pfad}: ended after {time.monotonic() - beginn:.0f} s, {menge // 1000} kB")
 
@@ -181,11 +225,15 @@ def main():
         except (GLib.Error, TypeError, ValueError):                                       # Seite laedt gerade
             pass
 
+    def zaehlen():
+        if messer.an.is_set() or not vermittler.guete.wahl and vermittler.guete.ist is not None:
+            sicht.evaluate_javascript(GEZEIGT, -1, None, None, None, gezaehlt)
+        return True
+
     def zeigen(text, _):
         if messer.an.is_set():
             tafel.set_text(text)
             tafel.show()
-            sicht.evaluate_javascript(GEZEIGT, -1, None, None, None, gezaehlt)
         return False
 
     def gemessen(text, zahlen):                                                           # kommt aus einem eigenen Thread
@@ -195,8 +243,10 @@ def main():
             melden("values " + json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in zahlen.items()}))
         GLib.idle_add(zeigen, text, zahlen)
     runde = 0
-    messer = werte.Messer(vermittler.strom, lambda: vermittler.ziel, gemessen, sys.argv[1:] == ["de"])
+    messer = werte.Messer(vermittler.strom, vermittler.guete, lambda: vermittler.ziel, gemessen, sys.argv[1:] == ["de"])
     messer.start()
+    vermittler.gezeigt = messer.gezeigt
+    GLib.timeout_add(1000, zaehlen)
 
     def tun(d):
         tu, wert = d["tu"], d["wert"]
@@ -211,6 +261,8 @@ def main():
             sicht.load_html(wert, None)
         elif tu == "skala":
             sicht.set_zoom_level(wert)
+        elif tu == "guete":
+            vermittler.guete.waehlen(wert)
         elif tu == "werte":
             if wert:
                 messer.an.set()

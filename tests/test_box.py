@@ -331,7 +331,7 @@ class BoxTest(unittest.TestCase):
         rufe, da = [], mock.patch.object(box, "schirm_da", return_value=True)
         with da as schirm_da, mock.patch.object(box, "ausfuehren", side_effect=lambda *a, **k: rufe.append(a) or (0, "")), \
                 mock.patch.object(ansicht, "STAND", os.path.join(self.d, "schirm.json")):
-            self.assertEqual(self.api("stand")["schirm"], {"an": False, "bedienen": False, "skala": 100, "skalen": list(konfig.SKALA), "hat_pin": False, "zustand": "", "raum": "", "bild": "", "bilder": []})
+            self.assertEqual(self.api("stand")["schirm"], {"an": False, "bedienen": False, "skala": 100, "skalen": list(konfig.SKALA), "guete": 0, "gueten": list(konfig.GUETE), "hat_pin": False, "zustand": "", "raum": "", "bild": "", "bilder": []})
             self.assertEqual(self.api("schirm", {"an": True}), {"fehler": "pin_fehlt"})
             self.assertEqual(self.api("schirm", {"an": True, "pin": "12"}), {"fehler": "pin"})
             self.assertEqual((rufe, konfig.ansicht()["an"]), ([], False))
@@ -343,13 +343,16 @@ class BoxTest(unittest.TestCase):
                 json.dump({"zustand": "laeuft", "raum": "Saal", "bilder": ["Bühne", "Kanzel"]}, f)
             r, roh = self.http("POST", "/api/stand", {})
             self.assertNotIn(b"4711", roh)                                          # die PIN geht nie an die Seite
-            self.assertEqual(json.loads(roh)["schirm"], {"an": True, "bedienen": False, "skala": 100, "skalen": list(konfig.SKALA), "hat_pin": True, "zustand": "laeuft", "raum": "Saal", "bild": "", "bilder": ["Bühne", "Kanzel"]})
+            self.assertEqual(json.loads(roh)["schirm"], {"an": True, "bedienen": False, "skala": 100, "skalen": list(konfig.SKALA), "guete": 0, "gueten": list(konfig.GUETE), "hat_pin": True, "zustand": "laeuft", "raum": "Saal", "bild": "", "bilder": ["Bühne", "Kanzel"]})
             self.assertEqual(self.api("schirm", {"bedienen": True}), {"ok": True})
-            self.assertEqual((rufe, konfig.ansicht()), ([], {"an": True, "schirm": None, "bedienen": True, "skala": 100, "bild": {}}))
+            self.assertEqual((rufe, konfig.ansicht()), ([], {"an": True, "schirm": None, "bedienen": True, "skala": 100, "guete": 0, "bild": {}}))
             self.assertEqual(self.api("schirm", {"bild": "Kanzel"}), {"ok": True})
             self.api("schirm", {"bild": 5})
             self.api("schirm", {"skala": 125})
             self.api("schirm", {"skala": 126})
+            self.api("schirm", {"guete": 480})
+            self.api("schirm", {"guete": 481})
+            self.assertEqual(self.api("stand")["schirm"]["guete"], 480)
             self.assertEqual((rufe, self.api("stand")["schirm"]["skala"]), ([], 125))
             self.assertEqual((rufe, self.api("stand")["schirm"]["bild"], konfig.ansicht()["bedienen"]), ([], "Kanzel", True))       # laeuft weiter, nichts startet neu
             self.api("profil", {"profil": 2})

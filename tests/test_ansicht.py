@@ -348,7 +348,7 @@ class Vermitteln(unittest.TestCase):
         self.assertIn(b"Bild0", r.read1(1000))                                    # kommt sofort an, nicht erst am Ende
         self.t.weiter.set()
         self.assertIn(b"Bild2", r.read())
-        self.assertEqual((self.t.gesehen[0][0], self.t.gesehen[0][1]["X-DH-Token"], self.t.gesehen[0][1]["Host"]), ("/api/preview?room=Saal&token=geheim", "geheim", self.v.ziel))
+        self.assertEqual((self.t.gesehen[0][0], self.t.gesehen[0][1]["X-DH-Token"], self.t.gesehen[0][1]["Host"]), ("/api/preview?room=Saal&token=geheim&height=720", "geheim", self.v.ziel))
         self.assertNotIn("geheim", " ".join(self.zeilen))
 
     def test_bild_wartet_nicht_auf_das_naechste(self):
@@ -369,6 +369,64 @@ class Vermitteln(unittest.TestCase):
             self.assertEqual(r.read(len(bild) + 6), bild + b"--dh\r\n")
             weiter.set()
             self.assertEqual(b"--dh\r\n" + r.read(), bild * 2 + b"--dh\r\n")
+
+    def test_groesse_wechselt_ohne_dass_der_browser_es_merkt(self):
+        """Der Strom zum Browser laeuft weiter, nur kommt er von einer neuen Verbindung"""
+        gefragt = []
+
+        def senden(s, *_):
+            hoehe = re.search(r"height=(\d+)", s.path)[1]
+            gefragt.append(hoehe)
+            s.send_response(200)
+            s.send_header("Content-Type", "multipart/x-mixed-replace; boundary=dh")
+            s.send_header("X-DH-Height", hoehe)
+            s.end_headers()
+            bild = b"--dh\r\nContent-Type: image/jpeg\r\nContent-Length: 3000\r\n\r\n" + hoehe.encode() * (3000 // len(hoehe)) + b"\r\n"
+            time.sleep(0.1)                                                       # das erste Bild kommt erst nach dem Kopf
+            try:
+                for _ in range(200):
+                    s.wfile.write(bild)
+                    time.sleep(0.02)
+            except OSError:
+                pass
+        with mock.patch.object(Live, "do_GET", senden):
+            r, da = self.frage(f"http://{self.v.ziel}/api/preview?room=Saal"), b""
+            while da.count(b"--dh") < 60:
+                da += r.read1(65536)
+                if da.count(b"--dh") > 10:
+                    self.v.guete.waehlen(480)
+        self.assertEqual(gefragt, ["720", "480"])
+        bilder = re.findall(rb"(?:^|\r\n)--dh\r\nContent-Type: image/jpeg\r\nContent-Length: 3000\r\n\r\n(.{3000})(?=\r\n--dh)", da, re.S)
+        self.assertGreater(len(bilder), 55)                                       # kein Bild zerrissen
+        self.assertEqual({b for b in bilder}, {b"720" * 1000, b"480" * 1000})
+        self.assertEqual(self.v.guete.ist, 480)
+
+    def verlauf(self, netz, dauer, g=None, ist=True, gezeigt=8.0):
+        """netz(t) -> Mbit/s. Bilder von 60/140/280 kB, 8 je Sekunde. -> Hoehe je Sekunde"""
+        g, aus = g or self.bild.werte.Guete(), []
+        g.begonnen(g.hoehe if ist else None, 1000.0)
+        for t in range(dauer):
+            vorher, anteil = g.hoehe, {480: 60, 720: 140, 1080: 280}[g.hoehe] * 8 * 8 / 1000 / netz(t)
+            g.pruefen({"fps": min(8.0, 8 / anteil), "unterwegs": min(1.0, anteil), "luecke": 0.13 * max(1, anteil)}, gezeigt, 1001.0 + t)
+            if g.hoehe != vorher:
+                g.begonnen(g.hoehe if ist else None, 1001.0 + t)
+            aus.append(g.hoehe)
+        return aus
+
+    def test_automatische_qualitaet(self):
+        gut = self.verlauf(lambda t: 90, 40)
+        self.assertEqual((gut[0], gut[-1]), (720, 1080))                          # stabiles Netz: bis 1080p
+        lahm = self.verlauf(lambda t: 8, 200)
+        self.assertEqual((lahm[10], set(lahm[10:])), (480, {480}))                # schnell herunter und dort bleiben, statt zu pendeln
+        wechsel = self.verlauf(lambda t: 8 if 50 <= t < 90 else 90, 200)
+        self.assertEqual((wechsel[49], wechsel[70], wechsel[-1]), (1080, 480, 1080))
+        knapp = self.verlauf(lambda t: 25, 1000)                                  # fuer 1080p reicht es nicht ganz
+        self.assertLess(sum(a != b for a, b in zip(knapp, knapp[1:])), 12)
+        self.assertEqual(set(self.verlauf(lambda t: 3, 60, ist=False)), {720})    # aelterer Tracker: nichts aendern
+        self.assertEqual(self.verlauf(lambda t: 90, 60, gezeigt=3.0)[-1], 480)    # Geraet kommt nicht nach
+        g = self.bild.werte.Guete()
+        g.waehlen(1080)
+        self.assertEqual(set(self.verlauf(lambda t: 3, 60, g)), {1080})           # fest gewaehlt bleibt fest
 
     def test_bilder_werden_gezaehlt(self):
         s = self.bild.werte.Strom()
@@ -478,9 +536,9 @@ class Speichern(unittest.TestCase):
         self.assertEqual(konfig.pin(1), "")
 
     def test_wahl(self):
-        self.assertEqual(konfig.ansicht(), {"an": False, "schirm": None, "bedienen": False, "skala": 100, "bild": {}})
+        self.assertEqual(konfig.ansicht(), {"an": False, "schirm": None, "bedienen": False, "skala": 100, "guete": 0, "bild": {}})
         konfig.ansicht_setzen(an=True, schirm=1)
-        self.assertEqual(konfig.ansicht(), {"an": True, "schirm": 1, "bedienen": False, "skala": 100, "bild": {}})
+        self.assertEqual(konfig.ansicht(), {"an": True, "schirm": 1, "bedienen": False, "skala": 100, "guete": 0, "bild": {}})
 
     def test_bild_je_profil(self):
         konfig.ansicht_setzen(bild={"1": "Bühne"})
