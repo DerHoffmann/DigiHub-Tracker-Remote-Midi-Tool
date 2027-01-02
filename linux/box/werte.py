@@ -30,24 +30,29 @@ def _befehl(*a):
 
 
 class Strom:
-    """Zaehlt die Bilder im Live-Strom (multipart, je Bild mit Content-Length), ohne ihn zu veraendern"""
+    """Zerlegt den Live-Strom (multipart, je Bild mit Content-Length) in Bilder und misst dabei"""
 
     def __init__(self):
         self.neu()
 
     def neu(self):
-        self._kopf, self._offen, self._anfang, self._groesse, self._warten = b"", 0, None, 0, 0.0
+        self._kopf, self._teile, self._offen, self._anfang, self._groesse, self._warten = b"", [], 0, None, 0, 0.0
+        self._alles = b""
+        self.neuestes, self.ohne_laenge = b"", False          # letztes fertiges Bild mit Kopf; True = so nicht zu zerlegen
         self.beginn, self.bilder = time.monotonic(), collections.deque(maxlen=400)          # (fertig, Bytes, Sekunden unterwegs)
 
     def gewartet(self, s):
         """So lange hat der Browser das Programm aufgehalten, das zaehlt nicht als Netz"""
         self._warten += s
 
-    def fertig(self):
-        """Gerade ist ein Bild zu Ende und vom naechsten noch nichts da"""
-        return bool(self.bilder) and self._anfang is None
+    def rest(self, teil):
+        """Zum Durchreichen: beim ersten Mal alles, was schon da war"""
+        alles, self._alles = self._alles, None
+        return teil if alles is None else alles
 
     def stueck(self, daten, jetzt):
+        if self._alles is not None:
+            self._alles = self._alles + daten if self.ohne_laenge or not self.bilder else None
         while daten:
             if self._anfang is None:
                 self._anfang, self._warten = jetzt, 0.0
@@ -59,15 +64,19 @@ class Strom:
                     self._kopf = self._kopf[-4000:]
                     return
                 laenge = re.search(rb"content-length:\s*(\d+)", self._kopf[:ende], re.I)
+                self._teile = [self._kopf[:ende + 4]]
                 daten, self._kopf = daten[max(0, ende + 4 - alt):], b""
                 if not laenge:
+                    self.ohne_laenge = True
                     continue
                 self._groesse, self._offen = int(laenge[1]), int(laenge[1]) + 2              # danach folgt noch ein Zeilenende
             n = min(len(daten), self._offen)
             self._offen -= n
+            self._teile.append(daten[:n])
             daten = daten[n:]
             if not self._offen and self._groesse:
                 self.bilder.append((jetzt, self._groesse, max(0.0, jetzt - self._anfang - self._warten)))
+                self.neuestes, self._teile = b"".join(self._teile), []
                 self._anfang, self._groesse = None, 0
 
     def stand(self, jetzt):
@@ -106,7 +115,7 @@ class Guete:
 
     def pruefen(self, w, gezeigt, jetzt):
         """Nach jedem Bild. w: Werte aus Strom.stand(), gezeigt: Bilder/s auf dem Bildschirm oder None. Aendert hoehe"""
-        if self.wahl or self.ist is None or not w or jetzt - self._geprueft < 1 or jetzt - self._seit < 3:
+        if self.wahl or self.ist is None or not w or jetzt - self._geprueft < 0.9 or jetzt - self._seit < 3:
             return
         self._geprueft, i = jetzt, self.STUFEN.index(self.hoehe)
         lahm = gezeigt is not None and jetzt - self._seit > 8 and gezeigt < 0.75 * w["fps"] - 0.2
@@ -289,20 +298,19 @@ class Messer(threading.Thread):
         self.guete = guete
         self.strom, self.ziel, self.zeigen, self.deutsch = strom, ziel, zeigen, deutsch
         self.chip = None                                      # zeichnet der Grafikchip? Setzt bild.py
-        self.an, self._seite = threading.Event(), collections.deque(maxlen=8)
+        self.an, self._seite = threading.Event(), collections.deque(maxlen=200)
 
-    def seite(self, zahl, breite, hoehe):
-        """Was die Seite bisher gezeigt hat"""
-        if self._seite and zahl < self._seite[-1][1]:         # Seite neu geladen
-            self._seite.clear()
-        self._seite.append((time.monotonic(), zahl, breite, hoehe))
+    def seite(self, breite, hoehe):
+        """Die Seite hat gerade ein Bild gezeigt"""
+        self._seite.append((time.monotonic(), breite, hoehe))
 
     def gezeigt(self):
         """-> {} oder Bilder/s auf dem Bildschirm und Groesse des letzten"""
-        seite = [s for s in list(self._seite) if s[0] > time.monotonic() - FENSTER_S - 1.5]
-        if len(seite) < 2 or seite[-1][0] <= seite[0][0]:
+        alle, jetzt = list(self._seite), time.monotonic()
+        if not alle:
             return {}
-        return {"gezeigt": (seite[-1][1] - seite[0][1]) / (seite[-1][0] - seite[0][0]), "breite": seite[-1][2], "hoehe": seite[-1][3]}
+        zeit = min(FENSTER_S, max(1.0, jetzt - self.strom.beginn))
+        return {"gezeigt": sum(s[0] > jetzt - zeit for s in alle) / zeit, "breite": alle[-1][1], "hoehe": alle[-1][2]}
 
     def messen(self, geraet):
         ip, _, port = self.ziel().partition(":")

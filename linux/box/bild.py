@@ -14,9 +14,17 @@ import urllib.parse
 
 import werte
 
-# Zaehlt, was von den Live-Bildern wirklich angezeigt wird. -> [Anzahl, Breite, Hoehe]
-GEZEIGT = """(() => { if (!window.__dhZahl) { window.__dhZahl = [0, 0, 0]; document.addEventListener("load", e => { const b = e.target;
-  if (b.tagName === "IMG" && b.closest("#tr-pic")) window.__dhZahl = [window.__dhZahl[0] + 1, b.naturalWidth, b.naturalHeight]; }, true); } return JSON.stringify(window.__dhZahl); })()"""
+# Laeuft in jeder Seite. Die Seite des Trackers setzt jedes Live-Bild sofort ein. Auf einem langsamen Geraet ist das vorige dann noch nicht fertig und wird
+# abgebrochen, am Ende ist fast keins zu sehen (gemessen auf einem Pi 3: 7 kamen an, 0,2 waren zu sehen). Deshalb wartet hier das neueste, bis das vorige
+# da ist. Jedes gezeigte wird gemeldet.
+GEZEIGT = """(() => { const P = HTMLImageElement.prototype, src = Object.getOwnPropertyDescriptor(P, "src"), an = new WeakMap(), neu = new WeakMap(), live = b => b.tagName === "IMG" && b.closest("#tr-pic");
+  Object.defineProperty(P, "src", {...src, set(v) { if (!live(this) || !String(v).startsWith("blob:")) return src.set.call(this, v);
+    if (performance.now() - (an.get(this) ?? -1e9) < 900) return void neu.set(this, v);
+    an.set(this, performance.now()); neu.delete(this); src.set.call(this, v); }});
+  const weiter = e => { const b = e.target; if (!live(b)) return; an.delete(b);
+    if (e.type === "load") webkit.messageHandlers.dhbild.postMessage(b.naturalWidth + "x" + b.naturalHeight);
+    const v = neu.get(b); if (v) b.src = v; };
+  document.addEventListener("load", weiter, true); document.addEventListener("error", weiter, true); })();"""
 
 
 def melden(text):
@@ -120,52 +128,60 @@ class Weg(socketserver.BaseRequestHandler):
         if bild or " 200 " not in zeilen[0] + " ":
             melden(f"{pfad}: {zeilen[0]}")
         s.sendall("\r\n".join([zeilen[0], *neu, "Connection: close", "", ""]).encode("latin-1"))
-        menge, beginn, strom, schon = 0, time.monotonic(), self.server.strom, b""
-        guete, erste, versuch = self.server.guete, z, 0.0
         if bild:
-            strom.neu()
-            gewuenscht = guete.hoehe
-            guete.begonnen(self.hoehe(zeilen), time.monotonic())
+            return self.bilder(z, s, pfad, teil, trenn, self.hoehe(zeilen), verbinden)
+        while True:
+            if teil:
+                s.sendall(teil)
+            teil = z.recv(65536)
+            if not teil:
+                return
+
+    def bilder(self, z, s, pfad, teil, trenn, ist, verbinden):
+        """Live-Bild: Bild fuer Bild weitergeben, dabei messen und bei Bedarf die Groesse wechseln"""
+        strom, guete = self.server.strom, self.server.guete
+        erste, menge, beginn, versuch, pruefen, gewuenscht = z, 0, time.monotonic(), 0.0, 0.0, guete.hoehe
+        begonnen = False
+        strom.neu()
+        guete.begonnen(ist, beginn)
         try:
             while True:
+                jetzt = time.monotonic()
                 if teil:
-                    da = time.monotonic()
-                    if bild:
-                        strom.stueck(teil, da)
                     menge += len(teil)
-                    if schon:                                                             # dieser Anfang ist schon beim Browser
-                        n = min(len(schon), len(teil))
-                        if teil[:n] != schon[:n]:
-                            raise ConnectionError("unexpected separator")
-                        teil, schon = teil[n:], schon[n:]
-                    s.sendall(teil)
-                    if bild and strom.fertig():
-                        # WebKit gibt der Seite das letzte Stueck erst, wenn das naechste kommt: jedes Bild kaeme ein Bild zu spaet. Deshalb geht
-                        # die Trennzeile, mit der das naechste Bild beginnt, gleich hinterher
-                        time.sleep(0.004)
-                        s.sendall(trenn)
-                        schon = trenn
-                        guete.pruefen(strom.stand(da), self.server.gezeigt().get("gezeigt"), da)
-                        if guete.hoehe != gewuenscht and guete.ist is not None and da >= versuch:
-                            neue = self.andere_groesse(verbinden)
-                            if neue:
-                                melden(f"{pfad}: {gewuenscht}p -> {guete.hoehe}p")
-                                z.close()
-                                z, teil, gewuenscht = neue[0], neue[1], guete.hoehe
-                                strom.neu()
-                                guete.begonnen(neue[2], time.monotonic())
-                                continue
-                            versuch = time.monotonic() + 30
-                    if bild:
-                        strom.gewartet(time.monotonic() - da)
-                teil = z.recv(65536)
+                    strom.stueck(teil, jetzt)
+                if strom.ohne_laenge:                         # nicht zu zerlegen: einfach durchreichen
+                    s.sendall(strom.rest(teil))
+                elif strom.neuestes:
+                    # WebKit gibt der Seite das letzte Stueck erst, wenn das naechste kommt: jedes Bild kaeme ein Bild zu spaet. Deshalb geht
+                    # die Trennzeile, mit der das naechste Bild beginnt, gleich hinterher
+                    roh, strom.neuestes = strom.neuestes, b""
+                    s.sendall(roh[len(trenn):] if begonnen and roh.startswith(trenn) else roh)
+                    time.sleep(0.004)
+                    s.sendall(trenn)
+                    begonnen = True
+                    strom.gewartet(time.monotonic() - jetzt)
+                if jetzt >= pruefen and guete.ist is not None:
+                    pruefen = jetzt + 1                       # das Auswerten kostet auf einem Pi 3 spuerbar Zeit
+                    guete.pruefen(strom.stand(jetzt), self.server.gezeigt().get("gezeigt"), jetzt)
+                if guete.hoehe != gewuenscht and guete.ist is not None and jetzt >= versuch:
+                    neue = self.andere_groesse(verbinden)
+                    if neue:
+                        melden(f"{pfad}: {gewuenscht}p -> {guete.hoehe}p")
+                        z.close()
+                        z, teil, gewuenscht = neue[0], neue[1], guete.hoehe
+                        strom.neu()
+                        guete.begonnen(neue[2], time.monotonic())
+                        continue
+                    versuch = time.monotonic() + 30
+                teil = z.recv(262144)
                 if not teil:
                     break
+                time.sleep(0.003)                             # inzwischen sammelt sich das Naechste an, statt fuer jedes Netzwerkpaket aufzuwachen
         finally:
             if z is not erste:
                 z.close()
-            if bild:
-                melden(f"{pfad}: ended after {time.monotonic() - beginn:.0f} s, {menge // 1000} kB")
+            melden(f"{pfad}: ended after {time.monotonic() - beginn:.0f} s, {menge // 1000} kB")
 
 
 EGL_NONE, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT = 0x3038, 0x3040, 4
@@ -259,16 +275,21 @@ def main():
         except GLib.Error as exc:
             antwort(fehler=exc.message)
 
-    def gezaehlt(s, ergebnis):
+    def gesehen(_, ergebnis):
         try:
-            messer.seite(*json.loads(s.evaluate_javascript_finish(ergebnis).to_string()))
-        except (GLib.Error, TypeError, ValueError):                                       # Seite laedt gerade
-            pass
+            breite, hoehe = ergebnis.get_js_value().to_string().split("x")
+            messer.seite(int(breite), int(hoehe))
+        except ValueError:
+            return
 
-    def zaehlen():
-        if messer.an.is_set() or not vermittler.guete.wahl and vermittler.guete.ist is not None:
-            sicht.evaluate_javascript(GEZEIGT, -1, None, None, None, gezaehlt)
-        return True
+    def skripte(vorab=""):
+        v = sicht.get_user_content_manager()
+        v.remove_all_scripts()
+        for code in (GEZEIGT, vorab):
+            v.add_script(WebKit2.UserScript.new(code, WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+    sicht.get_user_content_manager().connect("script-message-received::dhbild", gesehen)
+    sicht.get_user_content_manager().register_script_message_handler("dhbild")
+    skripte()
 
     def zeigen(text, _):
         if messer.an.is_set():
@@ -293,7 +314,6 @@ def main():
     melden("drawing with the " + ("graphics chip" if messer.chip else "processor"))
     messer.start()
     vermittler.gezeigt = messer.gezeigt
-    GLib.timeout_add(1000, zaehlen)
 
     def tun(d):
         tu, wert = d["tu"], d["wert"]
@@ -301,9 +321,7 @@ def main():
             vermittler.ziel = urllib.parse.urlsplit(wert).netloc
             sicht.load_uri(wert)
         elif tu == "vorab":                                                               # laeuft in jeder Seite vor deren eigenem Code
-            v = sicht.get_user_content_manager()
-            v.remove_all_scripts()
-            v.add_script(WebKit2.UserScript.new(wert, WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+            skripte(wert)
         elif tu == "html":
             sicht.load_html(wert, None)
         elif tu == "skala":
