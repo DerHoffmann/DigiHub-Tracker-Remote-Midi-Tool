@@ -33,13 +33,12 @@ python3 -m venv --system-site-packages "$WORK/venv"
 export PYTHONPATH="$WORK/deck"
 
 echo "[2/4] Tests..."
+TESTS='for t in pult box ansicht streamdeck; do python3 tests/test_$t.py || { echo "FAILED: test_$t"; exit 1; }; done'
 python3 -c "
 import socket
 s = socket.create_server(('127.0.0.1', 0)); s.settimeout(1)
-socket.create_connection(s.getsockname(), 1)" 2>/dev/null && python3 tests/test_pult.py 2>/dev/null && python3 tests/test_box.py 2>/dev/null && python3 tests/test_ansicht.py 2>/dev/null && python3 tests/test_streamdeck.py 2>/dev/null || {
-    # WSL in "Mirrored" mode: 127.0.0.1 does not work there, so test in a separate network
-    unshare -rn sh -c 'ip link set lo up && python3 tests/test_pult.py && python3 tests/test_box.py && python3 tests/test_ansicht.py && python3 tests/test_streamdeck.py' > "$WORK/test.log" 2>&1 || { cat "$WORK/test.log"; echo "ERROR: tests"; exit 1; }
-}
+socket.create_connection(s.getsockname(), 1)" 2>/dev/null && ALONE="" || ALONE="unshare -rn"   # WSL in "Mirrored" mode: 127.0.0.1 does not work there, so test in a separate network
+$ALONE sh -c "${ALONE:+ip link set lo up && }$TESTS" > "$WORK/test.log" 2>&1 || { cat "$WORK/test.log"; echo "ERROR: tests"; exit 1; }
 echo "Tests passed"
 
 echo "[3/4] Building program..."

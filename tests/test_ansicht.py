@@ -377,13 +377,22 @@ class Vermitteln(unittest.TestCase):
             s.end_headers()
             s.wfile.write(bild)
             weiter.wait(5)
-            for i in range(0, 2 * len(bild), 7001):
-                s.wfile.write((bild * 2)[i:i + 7001])
+            for i in range(0, len(bild), 7001):
+                s.wfile.write(bild[i:i + 7001])
         with mock.patch.object(Live, "do_GET", senden):
             r = self.frage(f"http://{self.v.ziel}/api/preview")
             self.assertEqual(r.read(len(bild) + 6), bild + b"--dh\r\n")
             weiter.set()
-            self.assertEqual(b"--dh\r\n" + r.read(), bild * 2 + b"--dh\r\n")
+            self.assertEqual(b"--dh\r\n" + r.read(), bild + b"--dh\r\n")
+
+    def test_nur_das_neueste_bild(self):
+        """Kommen mehrere Bilder auf einmal an, ist nur das letzte noch aktuell. Gezaehlt werden alle"""
+        strom = self.bild.werte.Strom()
+        bilder = [b"--dh\r\nContent-Type: image/jpeg\r\nContent-Length: 5\r\n\r\nBild%d\r\n" % i for i in range(3)]
+        strom.stueck(b"".join(bilder) + b"--dh\r\nContent-Le", 1.0)
+        self.assertIn(b"Bild2", strom.neuestes)
+        self.assertNotIn(b"Bild1", strom.neuestes)
+        self.assertEqual(len(strom.bilder), 3)
 
     def test_groesse_wechselt_ohne_dass_der_browser_es_merkt(self):
         """Der Strom zum Browser laeuft weiter, nur kommt er von einer neuen Verbindung"""
