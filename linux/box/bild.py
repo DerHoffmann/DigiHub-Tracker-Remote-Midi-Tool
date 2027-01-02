@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.parse
 
+import ausgang
 import werte
 
 # Laeuft in jeder Seite. Die Seite des Trackers setzt jedes Live-Bild sofort ein. Auf einem langsamen Geraet ist das vorige dann noch nicht fertig und wird
@@ -312,6 +313,9 @@ def main():
         messer.chip = False
         melden(f"graphics chip: {exc.message}")
     melden("drawing with the " + ("graphics chip" if messer.chip else "processor"))
+    schirm = ausgang.Ausgang(melden)
+    schirm.start()
+    messer.ausgang = schirm
     messer.start()
     vermittler.gezeigt = messer.gezeigt
 

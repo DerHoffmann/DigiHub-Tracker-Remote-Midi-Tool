@@ -271,6 +271,8 @@ def zeilen(w, deutsch=True):
     gpu += f"  {t('Bildspeicher', 'picture memory')} {w['bildspeicher']} / {w['bildspeicher_alle']} MB" if "bildspeicher" in w else ""
     gpu += "" if w.get("chip") is None else t("  zeichnet mit", "  in use") if w["chip"] else t("  AUS, der Prozessor zeichnet", "  OFF, the processor draws")
     out.append(("GPU", gpu))
+    if w.get("hdmi"):
+        out.append((t("Ausgang", "Output"), "   ".join(f"{b}x{h}  {z(hz)} Hz" for b, h, hz in w["hdmi"].values())))
     if "karte" in w:
         netz = t("WLAN", "Wi-Fi") + (f" {'5' if w['mhz'] > 4000 else '2,4' if deutsch else '2.4'} GHz" if "mhz" in w else "") if w["wlan"] else t("Kabel", "Cable")
         netz += f"  {z(w['dbm'])} dBm" if "dbm" in w else ""
@@ -297,6 +299,7 @@ class Messer(threading.Thread):
         super().__init__(daemon=True)
         self.guete = guete
         self.strom, self.ziel, self.zeigen, self.deutsch = strom, ziel, zeigen, deutsch
+        self.ausgang = None                                   # ausgang.Ausgang, setzt bild.py
         self.chip = None                                      # zeichnet der Grafikchip? Setzt bild.py
         self.an, self._seite = threading.Event(), collections.deque(maxlen=200)
 
@@ -314,7 +317,7 @@ class Messer(threading.Thread):
 
     def messen(self, geraet):
         ip, _, port = self.ziel().partition(":")
-        return {**geraet.lesen(ip, int(port or 80)), **self.strom.stand(time.monotonic()), **self.gezeigt(), "wahl": self.guete.wahl, "ist": self.guete.ist, "chip": self.chip}
+        return {**geraet.lesen(ip, int(port or 80)), **self.strom.stand(time.monotonic()), **self.gezeigt(), "wahl": self.guete.wahl, "ist": self.guete.ist, "chip": self.chip, "hdmi": dict(self.ausgang.stand) if self.ausgang else {}}
 
     def run(self):
         geraet = None

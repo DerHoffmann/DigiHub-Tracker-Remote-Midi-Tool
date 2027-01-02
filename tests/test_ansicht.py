@@ -351,6 +351,15 @@ class Vermitteln(unittest.TestCase):
         self.assertEqual((self.t.gesehen[0][0], self.t.gesehen[0][1]["X-DH-Token"], self.t.gesehen[0][1]["Host"]), ("/api/preview?room=Saal&token=geheim&height=720", "geheim", self.v.ziel))
         self.assertNotIn("geheim", " ".join(self.zeilen))
 
+    def test_immer_1080p50(self):
+        w = self.bild.ausgang.auswahl
+        vierk = {1: (3840, 2160, 60000), 2: (1920, 1080, 60000), 3: (1920, 1080, 50000), 4: (1920, 1080, 59940), 5: (1280, 720, 50000)}
+        self.assertEqual(w(vierk), 3)
+        self.assertEqual(w({n: m for n, m in vierk.items() if n != 3}), 2)        # kein 50 Hz: 60
+        self.assertEqual(w({1: (1920, 1080, 30000), 2: (1920, 1080, 24000)}), 1)
+        self.assertIsNone(w({1: (1280, 1024, 60000)}))                            # kein 1080p: so lassen, statt schwarz zu werden
+        self.assertIsNone(w({}))
+
     def test_grafikchip(self):
         """GTK nennt die Art nicht, dann ergaenzen; nennt es sie eines Tages selbst, bleibt sie"""
         self.assertEqual(self.bild.mit_es2([0x3033, 4, 0x3024, 1]), [0x3040, 4, 0x3033, 4, 0x3024, 1])
